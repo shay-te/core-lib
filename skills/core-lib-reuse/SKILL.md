@@ -82,6 +82,8 @@ both sides import it. Never a copy on each side.
 
 `is_int(value)` says whether `int(value)` works, never for a bool (`True` would read as 1): `"14"` and `1.0` pass, for typed input such as the shell prompts. An id from a request body must also be an int itself: `isinstance(value, int) and is_int(value)`. Never hand-write the bool exclusion.
 
+A helper that checks a stored value normalises it first (trim, lower-case) and parses a structured one (a colour, a date) before comparing: a comparison against one spelling misses the others (AGENTS "Writing core-lib code — keep it super simple").
+
 ## What core-lib does NOT provide (writing these is correct)
 
 Verified by inventory, so you can stop looking:
@@ -115,7 +117,8 @@ library, public, even if one host is its only caller today. Ask: **would a secon
 it?** If yes, write it in the library; the host calls it and keeps only its own policy (the status it answers, what
 it logs). What the host owns (option lists, key names, thresholds) comes in as a parameter. Written in the host,
 the next product re-implements it and the copies drift (AGENTS "The other direction: the library owns the rules
-about its own data").
+about its own data"). Example: matching given strings in text is pii-core-lib's (`scrub(strings_to_scrub=)`, named for what
+it does, never for what the host passes); which strings (the client's own names) and on which screen is the host's.
 
 ## Where a lib-local helper goes
 
