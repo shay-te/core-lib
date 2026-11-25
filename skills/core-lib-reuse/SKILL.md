@@ -117,7 +117,8 @@ library, public, even if one host is its only caller today. Ask: **would a secon
 it?** If yes, write it in the library; the host calls it and keeps only its own policy (the status it answers, what
 it logs). What the host owns (option lists, key names, thresholds) comes in as a parameter. Written in the host,
 the next product re-implements it and the copies drift (AGENTS "The other direction: the library owns the rules
-about its own data").
+about its own data"). Example: matching given strings in text is pii-core-lib's (`scrub(strings_to_scrub=)`, named for what
+it does, never for what the host passes); which strings (the client's own names) and on which screen is the host's.
 
 Already written in one host and now needed by a second? Move it into the library and point both at it, never a
 copy; the first host keeps working, with a thin wrapper only for what it alone adds (same AGENTS section).

@@ -450,7 +450,9 @@ uploads" or "this endpoint answers 400 with no body" are the host's policy.
 
 What the host owns stays a parameter: the helper takes the field's options, the host's key names, a threshold —
 never reads the host's config or constants. The host then calls the library helper and adds only its policy around
-it (which status to answer, what to log).
+it (which status to answer, what to log). Example: pii-core-lib removes the strings it is given (`scrub(strings_to_scrub=)`,
+in the same pass as its patterns) and never knows what they are; the admin backend passes the client's own first,
+middle and last name, and decides that the shared user card is where that runs.
 
 **When a second host needs code the first host already wrote, move it into the shared library and point both at
 it — never a copy in the new host (operator).** The first host must keep working: its callers import the library,
@@ -1436,6 +1438,10 @@ Ask it as a question, per invariant: **which paths can write this column, and do
 
 When a create takes what the caller knows (two users) and decides where the row goes (their relationship, else their connection), the list shown beside it takes the same inputs and calls the same private routing method, in the same Service. A list that reads only one of the places, or a host that decides again, never holds what the create just wrote. objective_love's `UserConversationDateService.create_confirmed_date` and `all_for_pair` both decide through `_get_couple_conversation_id`.
 
+### 6.5 A second entry point to a flow calls the method that already runs it (operator)
+
+A new caller of a flow that already exists (another screen sending a message into the conversation the Service finds by its subject, or creates when there is none) calls the same public Service method, its find-or-create included. Never a second copy of the flow, and never a host splitting it into "find the row, then write to it": two paths drift, and only one keeps the checks. When the new caller differs only in who receives it (an SMS to a matchmaker's contact phone, not the user's own phone), extract the shared step (the provider send) into a public method of the Service that has it, and let both callers use it; the new caller's Service resolves the recipient itself, never trusting one from the client.
+
 ## 7. Composition root (`foo_core_lib.py`)
 
 ```python
@@ -1945,7 +1951,7 @@ def sync_create_start_core_lib() -> FooCoreLib:
 28. `session.commit()` / `session.flush()` in a DataAccess — the connection commits on exit (§5).
 29. An enum declared at module level beside its entity (§4).
 30. A constant declared between functions, or beside the one function that reads it, instead of at the top of its file ("Constants live at the top of the file").
-31. A `session` parameter on a DataAccess or Service, or a `transaction()` / `*_in_transaction` / `get_for_update(session, …)` method. Use `@Transaction()` (§6).
+31. A Service that touches a session at all (operator): opens one (`with … as session`), takes or passes one; a `session` parameter on a DataAccess; a `transaction()` / `*_in_transaction` / `get_for_update(session, …)` method. Use `@Transaction()` on the Service method, and only DataAccess calls inside it (§6).
 32. A class that stores, finds or reaches into instances of itself: a class-level dict of its own instances, a static "current one" lookup, a method reading another instance's `_private` fields. Split it into a dataclass (data), a `Registry` (store) and a logic class ("One class, one meaning").
 
 ## 17. Final checklist before handing the lib over
