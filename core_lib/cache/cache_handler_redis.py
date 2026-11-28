@@ -4,12 +4,17 @@ from datetime import timedelta
 import redis
 
 from core_lib.cache.cache_handler import CacheHandler
+from core_lib.cache.cache_helpers import validate_json_cache_value, whole_expire
+
+ONE_MILLISECOND = timedelta(milliseconds=1)  # the smallest expire Redis keeps (`PX`)
 
 # Characters a Redis MATCH pattern reads as glob syntax; a prefix escapes them to match them literally
 REDIS_GLOB_SPECIAL_CHARACTERS = '\\*?[]'
 
 
 class CacheHandlerRedis(CacheHandler):
+    """Takes any key (Redis keys are binary-safe), a JSON value, and an expire to the millisecond."""
+
     def __init__(self, url: str):
         self.redis_client = redis.from_url(url)
 
@@ -18,10 +23,8 @@ class CacheHandlerRedis(CacheHandler):
         return json.loads(value) if value else None
 
     def set(self, key: str, value, expire: timedelta):
-        if isinstance(value, (dict, list, int, str)):
-            self.redis_client.set(key, json.dumps(value), ex=expire if expire else -1)
-        else:
-            raise ValueError(f'result must be of type `dict` or `list`. got `{type(value)}`')
+        validate_json_cache_value(value)
+        self.redis_client.set(key, json.dumps(value), px=_expire_milliseconds(expire))
 
     def delete(self, key: str):
         self.redis_client.delete(key)
@@ -38,3 +41,9 @@ class CacheHandlerRedis(CacheHandler):
 
 def _escape_glob(text: str) -> str:
     return ''.join('\\' + character if character in REDIS_GLOB_SPECIAL_CHARACTERS else character for character in text)
+
+
+def _expire_milliseconds(expire: timedelta):
+    if expire is None:
+        return None  # redis-py stores the value with no expiry
+    return whole_expire(expire, ONE_MILLISECOND, 'milliseconds')
