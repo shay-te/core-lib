@@ -86,6 +86,8 @@ def downgrade():
 - **One migration while unreleased** — fold changes into `_1_create_db.py`.
 - `revision` / `down_revision` are stringified integers; update `.migration_ver`.
 - Every `upgrade()` has a matching `downgrade()`.
+- **Asked to check migration versions** (duplicates, a broken chain, new versions), report the checked branch only;
+  open branches only when asked (operator).
 - Never commit `.coverage` or build artifacts alongside the migration.
 - **Test it on a SQLite FILE, never `:memory:`** — Alembic opens its own engine.
   `build_url` strips a leading `/`, so pass `os.path.relpath(path)`; compare the

@@ -20,6 +20,13 @@ operator's step.
 
 ---
 
+# A report answers only what was asked (operator rule)
+
+An answer holds what the question asked for and nothing beside it: no side sections or extra tables. A migration
+check reports the checked branch; open branches only when asked.
+
+---
+
 # A column name is NEVER a string literal — `Entity.column.key`
 
 One rule, stated once, because it is the single most repeated review
