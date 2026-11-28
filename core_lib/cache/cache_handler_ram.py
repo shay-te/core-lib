@@ -27,5 +27,10 @@ class CacheHandlerRam(CacheHandler):
         if key in self.cached_function_responses:
             del self.cached_function_responses[key]
 
+    def delete_by_prefix(self, prefix: str):
+        matched_keys = [key for key in self.cached_function_responses if key.startswith(prefix)]
+        for key in matched_keys:
+            del self.cached_function_responses[key]
+
     def flush_all(self):
         self.cached_function_responses = {}

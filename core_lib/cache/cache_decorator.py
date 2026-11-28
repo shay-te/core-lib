@@ -38,6 +38,7 @@ class Cache(object):
     # expire: period of time when the value is expired, string will be parse `parsedatetime` and then now-parsed_result
     # invalidate : remove the value from the cache using the key
     # handler: what name to use to get the correct `CacheHandler`
+    # is_key_prefix: with `invalidate`, remove every value whose key starts with the key
     def __init__(
         self,
         key: str = None,
@@ -46,13 +47,18 @@ class Cache(object):
         invalidate: bool = False,
         handler_name: str = None,
         cache_empty_result: bool = True,
+        is_key_prefix: bool = False,
     ):
+        # validate at decoration, so a wrong declaration fails at import
+        if is_key_prefix and not invalidate:
+            raise ValueError('`is_key_prefix` removes the keys starting with the key, so it needs `invalidate=True`')
         self.key = key
         self.max_key_length = max_key_length
         self.invalidate = invalidate
         self.handler_name = handler_name
         self.expire = _get_expire(expire)
         self.cache_empty_result = cache_empty_result
+        self.is_key_prefix = is_key_prefix
 
     def __call__(self, func, *args, **kwargs):
         @wraps(func)
@@ -69,10 +75,14 @@ class Cache(object):
                 # Reasons:
                 # 1. make cached item available during the invalidate function rum
                 # 2. On exception don't invalidate
-                if scope is None:
-                    cache_handler.delete(key)
+                if self.is_key_prefix:
+                    delete_key = partial(cache_handler.delete_by_prefix, key)
                 else:
-                    scope.on_commit.append(partial(cache_handler.delete, key))  # after the commit; dropped on rollback
+                    delete_key = partial(cache_handler.delete, key)
+                if scope is None:
+                    delete_key()
+                else:
+                    scope.on_commit.append(delete_key)  # after the commit; dropped on rollback
                 return result
             elif scope is not None:
                 # inside a transaction: the cache may hold the row as it was before this transaction's

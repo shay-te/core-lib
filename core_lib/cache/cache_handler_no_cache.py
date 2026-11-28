@@ -16,5 +16,8 @@ class CacheHandlerNoCache(CacheHandler):
     def delete(self, key: str):
         pass
 
+    def delete_by_prefix(self, prefix: str):
+        pass
+
     def flush_all(self):
         pass

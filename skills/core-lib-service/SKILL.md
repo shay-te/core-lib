@@ -115,15 +115,31 @@ Copy these exactly (§6) — they are **not** one uniform order:
   `@Observe`, `@ResultToDict()`, and `@staticmethod` / `@classmethod` above all —
   but **above** `@NotFoundErrorHandler()`, so a 404 rolls the write back. Each
   wrong order is pinned in `tests/test_transaction_decorator.py` (AGENTS §6).
-- **list:** a per-tenant or per-parent list is a read (`@Cache` outermost); a paged or open-ended search is `@ResultToDict()` only.
+- **list:** a per-tenant, per-parent, paged or filtered list is a read (`@Cache` outermost); a paged or filtered one is keyed under a prefix family (see "Cache decisions").
 
 Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 
 ## Cache decisions
 
 - **Cache every read whose key bounds its result (operator rule, §6)**: a by-id
-  `get`, a per-tenant or per-parent list. Only a paged read or one keyed by an
-  open-ended filter stays uncached.
+  `get`, a per-tenant or per-parent list, and a paged or filtered list too: its
+  keys share a prefix ending with a separator, the read key is built from it,
+  and every write clears the whole family:
+
+  ```python
+  CACHE_KEY_WIDGET_LIST_PREFIX = 'foo_widget_list_{project_id}_'   # `_` after the id: 1 never matches 17
+  CACHE_KEY_WIDGET_LIST = CACHE_KEY_WIDGET_LIST_PREFIX + '{start_row}_{page_size}'
+
+  @Cache(CACHE_KEY_WIDGET_LIST, handler_name=FOO_CORE_LIB_CACHE)
+  @ResultToDict()
+  def list(self, project_id: int, start_row: int, page_size: int): ...
+
+  @Cache(CACHE_KEY_WIDGET_LIST_PREFIX, handler_name=FOO_CORE_LIB_CACHE, invalidate=True, is_key_prefix=True)
+  def update(self, project_id: int, widget_id: int, data: dict): ...
+  ```
+
+  On memcached each prefix delete reads every key in the server (§12): cheap
+  on a small cache, costly on one holding millions of keys.
 - **Every write the library makes clears every key it changes, for every tenant
   or parent it reaches** (a row listed under several tenants clears each one's
   list), through one invalidation method its writers share. Data changed by hand
@@ -145,7 +161,6 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   service methods need no decorator.
 - `create` never evicts (misses aren't cached). Write-then-return-the-row must
   evict first, then re-read through the cached getter.
-- A paged `list` / free `search` stays uncached (unbounded key space).
 
 ## Rules to enforce (from AGENTS.md)
 

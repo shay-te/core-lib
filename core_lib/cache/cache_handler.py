@@ -20,6 +20,11 @@ class CacheHandler(ABC):
     def delete(self, key: str):
         pass
 
+    # Remove every value whose key starts with `prefix`
+    @abstractmethod
+    def delete_by_prefix(self, prefix: str):
+        pass
+
     # Empty the cache
     @abstractmethod
     def flush_all(self):

@@ -52,6 +52,7 @@ class Cache(object):
         invalidate: bool = False,
         handler_name: str = None,
         cache_empty_result: bool = True,
+        is_key_prefix: bool = False,
     ):
 ```
 
@@ -72,13 +73,47 @@ class Cache(object):
 
 - **`cache_empty_result`** *`(bool)`*: Default `True`, when `True`, will cache empty values as `{}`, `[]`, `()`, `""` and `set()`.
 
+- **`is_key_prefix`** *`(bool)`*: Default `False`, with `invalidate=True`, remove every value whose key starts with the key (see [Clearing a family of keys](#clearing-a-family-of-keys)). Without `invalidate=True` the decorator raises `ValueError`.
+
+
+
+### Clearing a family of keys
+
+A list read once per page or filter is stored under many keys. Give the keys one prefix that ends with a separator, build
+the read key from it, and clear the whole family on every write with `is_key_prefix=True`:
+
+```python
+CACHE_KEY_FOO_LIST_PREFIX = 'foo_list_{project_id}_'   # the `_` after the id: project 1 never matches 17
+CACHE_KEY_FOO_LIST = CACHE_KEY_FOO_LIST_PREFIX + '{start_row}_{page_size}'
+
+@Cache(key=CACHE_KEY_FOO_LIST)
+def list_foo(project_id, start_row, page_size):
+    ...
+
+# Removes every page of the project's list: every key starting with `foo_list_<project_id>_`
+@Cache(key=CACHE_KEY_FOO_LIST_PREFIX, invalidate=True, is_key_prefix=True)
+def update_foo(project_id, foo_id, foo_value):
+    ...
+```
+
+The prefix is rendered like any key (parameters filled in, spaces replaced with `_`, cut at `max_key_length`), and
+inside a `@Transaction()` the keys are removed only after the commit. How each `CacheHandler` finds the keys:
+
+- `CacheHandlerRam`: walks its own keys.
+- `CacheHandlerRedis`: `SCAN MATCH <prefix>*`, with the glob characters `*?[]\` of the prefix escaped, so they match only
+  themselves. It never runs `KEYS`, which blocks the server.
+- `CacheHandlerMemcached`: memcached cannot match keys, so it lists every key with `lru_crawler metadump hash`
+  (the server must run the LRU crawler and accept the `hash` argument; an older one answers an error, which is raised) and deletes the matching ones. **Every prefix delete reads every key
+  in the server**, so its cost grows with the whole memcached, not with the family. The crawler serves one request at a
+  time: a prefix delete arriving while another runs is answered `BUSY` and retries for about five seconds, then raises.
+- `CacheHandlerNoCache`: does nothing.
 
 
 ### CacheHandler
 
 *core_lib.cache.cache_handler.CacheHandler* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/cache/cache_handler.py#L5){:target="_blank"}
 
-`CacheHandler` is an empty base abstract class with `get`, `set`, `delete`, and `flush_all` operations. You can implement it to support any caching service  
+`CacheHandler` is an empty base abstract class with `get`, `set`, `delete`, `delete_by_prefix`, and `flush_all` operations. You can implement it to support any caching service  
 
 By default, `Core-Lib` provides four built-in `CacheHandler` implementations.
 
