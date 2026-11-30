@@ -553,6 +553,11 @@ it — never a copy in the new host (operator).** The first host must keep worki
 and a thin wrapper stays in that host only for what it alone adds, passed in through a neutral parameter. The same
 holds for any package two products share, UI code included.
 
+**A host that reads another product's tables builds the core lib that owns them, as ob-love-bridge builds
+`AdminCoreLib` (operator).** The internal admin reads the customer admins (`admin_user`) through `AdminCoreLib`, whose
+config, wheels and secrets it then carries; never a copy of the entity, a query of its own, or an HTTP call to the other
+app. A read the host needs and the lib lacks is added to that lib.
+
 Do not confuse this with "fix the consumer, not the shared library": that rule is about not bending a shared
 library to work around a consumer's problem. A rule about the library's own data is not a consumer's problem; it
 was missing from the library.
@@ -561,6 +566,8 @@ was missing from the library.
 
 The operator's basic rule, for every library and every host.
 
+- **Unsure of the approach, ask before writing code (operator).** Where the data comes from, which lib builds what, a
+  write that changes who may do something: name the options and wait for the answer. Never start editing and ask after.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
@@ -1161,6 +1168,7 @@ def main(cfg):
 
 - **NEVER compose another repo's config group in your defaults list** (`- other_core_lib`). Resolving `pkg://other_core_lib.config` from a sibling repo fails in some environments with `Could not load 'other_core_lib'`. If your lib composes another CoreLib and needs a section of its config (e.g. one lib needs another's `core_lib.<section>`), provide that section INLINE in your own yaml (and in the test `config.yaml` under `_self_`).
 - **A host app (the Flask or worker repo, not a lib) lists every core lib it builds, and every lib those build, flat in its `config/app_config.yaml` defaults, its own lib last** (operator rule; `ob-love-admin-backend` is the reference). Never a config group of libraries: Hydra drops a group with one `~` override but not a plain entry, so tests needing fewer libraries get their own `tests/data/config/config.yaml`.
+- **A lib's settings sit under its own `core_lib.<lib>` section, never a global node** (`keycloak:`, `solr:`). Hydra merges same-named nodes of every composed lib key by key, so one lib silently reads another's values: the internal admin keeps its realm at `core_lib.admin_admin_core_lib.keycloak`, because admin_core_lib's global `keycloak` is the customer realm.
 - When a compose file mixes a `defaults:` list with inline keys, the defaults list must contain `_self_` (otherwise hydra warns and the merge order is unspecified).
 - The base `core_lib` group defines `core_lib.cache.memcached.url.host` as `${oc.env:MEMCACHED_HOST}` with NO default. OmegaConf interpolation is LAZY, so merely composing `- core_lib` works without the variable (the older libs test suites prove it) — it explodes only when something actually RESOLVES that node (an older lib’s constructor does, eagerly). Set `MEMCACHED_HOST=localhost` in the test `.env` whenever your lib (or a composed sibling) might touch the cache section — it is a one-line insurance against an `InterpolationResolutionError` that appears only at first access.
 
