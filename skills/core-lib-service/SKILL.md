@@ -234,6 +234,12 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   in addition to firing the observer event; pass raw enum/datetime values to
   history `create` (§A4).
 - **Invalidate caches on every mutation**, before the observer fan-out (§6).
+- **A write's rows are read before its listeners run** (§8, operator): what a
+  listener writes onto a row is not in the result. A host that must answer the
+  finished record reads the rows again after its last write, keeping what the lib
+  added to a row, never leaving it to a second client request. A copy kept in a
+  JSON column that a write replaces whole is rebuilt from the event every such
+  write fires.
 - **This service is agnostic — it ships the mechanism, never one caller's
   instance of it.** No named instrument/template/preset, no domain vocabulary
   (topic lists, category names, tag sets), no tuned magic number encoding a

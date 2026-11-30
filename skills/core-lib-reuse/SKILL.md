@@ -30,6 +30,11 @@ survives JSON serialization — and the difference surfaces at a host, not here.
 
 **Grep before you write. If `core_lib` does 80% of it, call it and add the 20%.**
 
+**Read every layer before fixing one (operator).** Follow the data from the client
+to the libraries and their listeners, in every repository of the task, and reuse
+the mechanism one write already has for its sibling writes; ask for a missing
+repository instead of inferring it (AGENTS "Only what is needed").
+
 ```python
 encoded = result_to_dict(value)          # core-lib's job
 return {k: v for k, v in encoded.items() if k not in _NOT_IN_A_TEMPLATE}

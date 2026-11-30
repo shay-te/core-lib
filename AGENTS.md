@@ -477,6 +477,16 @@ The operator's basic rule, for every library and every host.
   the database's error) and the host's existing error handling answers it (`@HandleException`). Add no pre-check,
   translation or message for it. A rule that protects the data (a lock, an ownership check, a validity rule the
   library owns, above) still raises on purpose.
+- **Read every layer before fixing one.** Follow the data from the client through the host's view and service into the
+  libraries and their listeners, across every repository of the task, then choose where the fix goes; ask for a
+  repository that is missing instead of inferring what it does. A write's response carries the finished record: when
+  it doesn't, the fix is on the server, reusing what a sibling write already does, never a second client request that
+  fetches what the first should have returned.
+
+## A question gets an answer, not a change (operator)
+
+Asked why some code is there or whether it is needed, check the whole path and explain it with the file and line. Edit
+nothing until asked to.
 
 ## Before writing a helper, check core-lib for it
 
@@ -1544,6 +1554,8 @@ def _fire_on_thing_created(self, thing: dict):
 Event payloads are the `@ResultToDict`-style dicts (a listener gets `thing[Thing.id.key]`, not an ORM row).
 
 **Contract that bites:** `Observer.notify` catches, logs, and then RE-RAISES a listener's exception. `@Observe` fires AFTER the wrapped function body ran — so a host listener that throws makes the service method raise even though the DB write already committed. Listeners must be defensive (swallow their own errors) unless they intend to fail the service call.
+
+**A write's rows are read before its listeners run (operator).** A method that reads its rows and then fires an event returns them as they were: what a listener writes onto a row (a copy a host keeps in a JSON column) is not in the result. A host that must answer the finished record reads the rows again after its LAST write and answers those, keeping what the lib added to a row (a create marker). And a write that replaces a whole JSON column drops such a copy while the event that rewrites it may not fire, so the host also rebuilds the copy from the event every such write fires.
 
 **A decorator the lib ships for HOSTS to put on their own functions validates everything at decoration time**, so a mistake fails at import, not on the first production call: every parameter name it is told to read (checked against `inspect.signature(func)`), and any identifier it derives — `f'{func.__module__}.{func.__qualname__}'` contains `<locals>` / `<lambda>` for a nested function, so validate it or require it explicitly. Every option after the first positional one is keyword-only (`*,`).
 
