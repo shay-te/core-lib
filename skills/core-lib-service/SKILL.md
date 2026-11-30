@@ -170,6 +170,9 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   host's term for the thing everywhere, and a parameter keeps the name of the
   value it carries: the column's name (`previous_task_id`), never a synonym such
   as `after_task_id`. A synonym in one layer is renamed (§1).
+- **A name says what the value does** — a crop that blurs says `BLURRED`, never
+  who first used it; a name tied to a role is renamed once that role stops
+  deciding the value (§1).
 - **Minimum surface** — every public method has a caller in this change; one
   the plan lists for a LATER step is written in that step. No "may happen"
   branches (§0).
