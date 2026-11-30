@@ -218,6 +218,11 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   calls both pass the check. A Service never touches a session (operator): it never
   opens, takes or passes one, and calls only DataAccess methods. A worker thread is not part
   of the transaction, and nothing is atomic across connections (§6, §12).
+- **One row per item of a list** (create a row for each id): check every item
+  first, so one failing check writes nothing; catch per item only the statuses
+  that refuse that row alone (409, 423), report them in the result, and write
+  the rest. No `@Transaction()` around the loop: a caught `IntegrityError`
+  leaves the transaction failed for every item after it (§6).
 - **A date anchoring a deadline or retention, never correctable later**, is
   refused in the future and before the date it follows (§6).
 - **A list shown beside a create that routes by its inputs** takes the same
