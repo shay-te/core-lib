@@ -20,6 +20,13 @@ operator's step.
 
 ---
 
+# Answers come from the code, never a guess (operator rule)
+
+An answer about how the system behaves (what a table holds, who sees a screen, what a request saves) is read in
+the code first, and names where. What is not checked yet is said to be unchecked, never stated as fact.
+
+---
+
 # A question gets an answer, not a change (operator rule)
 
 When the operator asks to check, explain or plan something, an agent reads and answers: it edits no file, a rules file
@@ -226,7 +233,8 @@ values and cache-key templates, a DataAccess's allow-list and `rule_validator`, 
 constants. A class's own constants open its body, as an entity's `INDEX_*` names and nested enum do (§4) and as a Java
 class's `static final` fields do. Never between two functions, and never beside the one function that reads it.
 Constants that belong together sit together (a filter key beside the field it maps to), and the comment that explains
-a constant moves up with it.
+a constant moves up with it. A literal written in more than one place (a route rule several routes share) is one
+constant that each of them reads; a route rule only one route uses stays a literal on that route (operator).
 
 ---
 
@@ -321,6 +329,10 @@ cut whatever this list forbids.
 
 **When the design changes, delete what the old one left behind:** classes, fixture parameters, docs, docstrings, tests
 of removed behaviour.
+
+**A feature switched off "for now" is not a design change: keep its code (operator).** It is turned off in one place (a
+named constant every surface showing it reads, or its call commented out under a line saying it is off for now) and
+nothing is deleted, so turning it back on is one change.
 
 ---
 
@@ -548,6 +560,16 @@ it (which status to answer, what to log). Example: pii-core-lib removes the stri
 in the same pass as its patterns) and never knows what they are; the admin backend passes the client's own first,
 middle and last name, and decides that the shared user card is where that runs.
 
+**When a second host needs code the first host already wrote, move it into the shared library and point both at
+it — never a copy in the new host (operator).** The first host must keep working: its callers import the library,
+and a thin wrapper stays in that host only for what it alone adds, passed in through a neutral parameter. The same
+holds for any package two products share, UI code included.
+
+**A host that reads another product's tables builds the core lib that owns them, as ob-love-bridge builds
+`AdminCoreLib` (operator).** The internal admin reads the customer admins (`admin_user`) through `AdminCoreLib`, whose
+config, wheels and secrets it then carries; never a copy of the entity, a query of its own, or an HTTP call to the other
+app. A read the host needs and the lib lacks is added to that lib.
+
 Do not confuse this with "fix the consumer, not the shared library": that rule is about not bending a shared
 library to work around a consumer's problem. A rule about the library's own data is not a consumer's problem; it
 was missing from the library.
@@ -556,6 +578,8 @@ was missing from the library.
 
 The operator's basic rule, for every library and every host.
 
+- **Unsure of the approach, ask before writing code (operator).** Where the data comes from, which lib builds what, a
+  write that changes who may do something: name the options and wait for the answer. Never start editing and ask after.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
@@ -1162,6 +1186,8 @@ def main(cfg):
 ### 3.4 Composition rules that bite
 
 - **NEVER compose another repo's config group in your defaults list** (`- other_core_lib`). Resolving `pkg://other_core_lib.config` from a sibling repo fails in some environments with `Could not load 'other_core_lib'`. If your lib composes another CoreLib and needs a section of its config (e.g. one lib needs another's `core_lib.<section>`), provide that section INLINE in your own yaml (and in the test `config.yaml` under `_self_`).
+- **A host app (the Flask or worker repo, not a lib) lists every core lib it builds, and every lib those build, flat in its `config/app_config.yaml` defaults, its own lib last** (operator rule; `ob-love-admin-backend` is the reference). Never a config group of libraries: Hydra drops a group with one `~` override but not a plain entry, so tests needing fewer libraries get their own `tests/data/config/config.yaml`.
+- **A lib's settings sit under its own `core_lib.<lib>` section, never a global node** (`keycloak:`, `solr:`). Hydra merges same-named nodes of every composed lib key by key, so one lib silently reads another's values: the internal admin keeps its realm at `core_lib.admin_admin_core_lib.keycloak`, because admin_core_lib's global `keycloak` is the customer realm.
 - When a compose file mixes a `defaults:` list with inline keys, the defaults list must contain `_self_` (otherwise hydra warns and the merge order is unspecified).
 - The base `core_lib` group defines `core_lib.cache.memcached.url.host` as `${oc.env:MEMCACHED_HOST}` with NO default. OmegaConf interpolation is LAZY, so merely composing `- core_lib` works without the variable (the older libs test suites prove it) — it explodes only when something actually RESOLVES that node (an older lib’s constructor does, eagerly). Set `MEMCACHED_HOST=localhost` in the test `.env` whenever your lib (or a composed sibling) might touch the cache section — it is a one-line insurance against an `InterpolationResolutionError` that appears only at first access.
 
@@ -1480,7 +1506,7 @@ Rules:
 - `@Cache(...)` outermost on cached reads so a cache hit skips `@ResultToDict` and the DA entirely; `@ResultToDict()` outermost on `create` so the 409 from `@DuplicateErrorHandler` propagates before dict conversion. Write methods carry `@Cache(..., invalidate=True)` — the decorator runs the function FIRST, then deletes the key (and does not delete if the function raises).
 - **Cache every read whose key bounds its result, and invalidate on every write the code makes (operator rule).** A by-id `get` and a per-tenant or per-parent list are cached; only a paged read or one keyed by an open-ended filter stays uncached. Every write the library makes clears every key it changes, for every tenant or parent the change reaches (a row listed under several tenants clears each one's list), through one invalidation method the writers share. Data changed outside the library (inserted or edited by hand in the database) is cleared by hand by the operator: that is never a reason to leave a read uncached, and never a reason to assume a write path exists.
 - **The cache is JSON (memcached, redis): a dict's int keys come back as strings.** A read that returns `{int id: ...}` caches the rows (`@Cache` over `@ResultToDict` on a private method) and builds the dict after the cache, or every lookup by int misses on a cache hit while the cold call works.
-- **A whole row cached with no expiry (`@Cache` without `expire` never expires) has a version in its key, and the change that adds a column to its entity, or a migration rewriting its stored rows, bumps it** (`get_organization_v4_{organization_id}`). Otherwise the deploy keeps serving the previous release's records: a reader of the new column raises `KeyError`, and a write that merges into the stale record writes it back over the migrated row. The regression test serves a record under the previous key and expects the new one (objective_love's `tests/test_organization.py`, `_serve_records_cached_without`).
+- **A whole row cached with no expiry (`@Cache` without `expire` never expires) has a version in its key, and the change that adds a column to its entity, or a migration rewriting its stored rows, bumps it** (`get_organization_v5_{organization_id}`). Otherwise the deploy keeps serving the previous release's records: a reader of the new column raises `KeyError`, and a write that merges into the stale record writes it back over the migrated row. The regression test serves a record under the previous key and expects the new one (objective_love's `tests/test_organization.py`, `_serve_records_cached_without`).
 - A write that must also evict a key templated on DIFFERENT params uses the empty-body eviction-hook pattern: a private method decorated `@Cache(OTHER_KEY, handler_name=..., invalidate=True)` whose body is `pass`; the real write calls it with the params that fill the template (the current convention’s `_invalidate_project_mapping(project_id)` called by `delete`).
 - **Tenant-boundary discipline:** the external tenant key (`project_id`) is translated to the internal row key (`workspace_id`) in exactly one place — a `resolve_<x>_id(project_id)` (cached read that raises a domain `LookupError` subclass when absent) and/or an idempotent `ensure_<x>(project_id, ...)` get-or-create that recovers from a concurrent-create 409 by re-reading. Every other service method takes `project_id`, resolves it internally, and scopes ALL queries by the internal id — a cross-tenant call is a 0-rowcount/`None`/404, never a leak.
 - **A public method that takes a row id also takes the tenant key** (`cancel(appointment_id, project_id)`) and treats another tenant's row as absent — a primary key is not authority to read or write. The tell is a public method whose only argument is an id.
@@ -1488,7 +1514,9 @@ Rules:
 - **The value most callers pass is the parameter's default; a caller passes it only when it differs** (operator): a call repeating the usual value is duplication. Host-specific values keep no default ("this library is AGNOSTIC").
 - Missing required args raise `ValueError` at the top of the method. Argument guards that several services share live together in ONE `<topic>_helper.py` (`argument_helper.py`: `require_id`, `to_naive_utc`, …) — never one function per file, never a bare `helper.py`. Mutations return the affected rowcount so a caller can detect a no-op (missing row / cross-tenant) without an extra read. Getters return `None` for absent (swallowing the DA's 404); "payload builder" methods that must exist raise `StatusCodeException(HTTPStatus.NOT_FOUND, ...)` themselves.
 - **Let the database refuse what it can: no Service pre-check repeats a constraint.** A create whose duplicate is an error does not look the row up first: the unique index raises and `@DuplicateErrorHandler()` on the Service's `create` answers 409, while the read adds a query and a race window for nothing (`if existing: update else: create` is for an upsert only). Likewise a by-id write does not `get` the row first to raise 404: it is the DataAccess `update` under `@Cache(..., invalidate=True)`, as in the template above. The same holds for an external API that refuses a duplicate (an identity provider answering 409 for an existing account): call the create, catch only that one status as the answer, and let every other error propagate. A setting the external system already holds (an identity provider's link lifespan) is set there, not sent from code (operator).
+- **A request writing one row per item (a list of ids) checks every item first, and one failing check refuses the whole request; a row the database refuses alone (409 duplicate, 423 locked) is caught per item and reported, and the rest are still written.** Catch only those statuses, let every other error out, and answer a dataclass naming what was written and what was refused. No `@Transaction()` around such a loop: a caught `IntegrityError` leaves the transaction failed, and every item after it would be lost.
 - **A delete that records the row it removes (a history row, an event, a log item) reads it through the cached `get` BEFORE the delete**, under `@Cache(..., invalidate=True)`: a soft-deleted row no longer reads, and `get` 404s an absent id before anything is written.
+- **A cleanup deletes only what is still open (operator).** When what some rows stood on ends (a grant, a link, a parent), delete the ones still pending; a decided row stays as it was left, exactly as the user's own delete refuses it. An automatic path never removes more than the manual one may.
 - **A Service takes enum members, never their ints.** A parameter typed `Thing.ThingKind` receives the member. Converting a request's int into it is the host's job at its own boundary, so the Service neither converts nor re-checks it; an int or a wrong value fails in the DataAccess's `RuleValidator`.
 - **A row's PARENT can be soft-deleted too, and that is still an absence.** Swallowing the 404 on the row you asked for is only half of it: a read that walks stored children and resolves each one's parent hits rows whose parent went away after they were written, and it must skip rather than raise. Get this wrong on ONE method and the surface becomes incoherent — in the case that prompted this rule, `history`, `scores`, `latest_per_scale` and `compare_pair` all returned empty on a soft-deleted parent while `result_for` raised a `ValueError` from a PURE ENGINE's argument guard, so the caller got an error naming a parameter rather than the record. Swallow only 404 (a helper like `row_or_none(get, row_id)` at the library root, since a DataAccess needs it too) — catching the base `StatusCodeException` turns a 409 into a silent "not found".
 - Services return plain dicts (via `@ResultToDict`) — a host app or test reads fields as `row[Thing.name.key]`. Enum columns arrive as their INT VALUE, datetimes as epoch floats (§12).
@@ -1806,6 +1834,7 @@ def downgrade():
 - **`CRUD.create(data)`** returns the ENTITY instance (id populated; session `expire_on_commit=False`, auto-commit on context exit). Validates with `strict_mode=False` (unknown keys pass; keys the entity lacks are skipped; `'id'` is skipped).
 - **`CRUD.update(id, data)`** returns **`None`** (base). It validates with plain `validate_dict(data)` — which is ALWAYS strict-mode (see next bullet) — and does NOT filter soft-deleted rows. If your service needs a rowcount, your DA override must `return session.query(...).update(...)` itself.
 - **`RuleValidator.validate_dict` gotcha:** the method's own defaults (`strict_mode=True, strict_output=False`) override the constructor's — constructor-level settings apply only when the caller passes `None` explicitly. `strict_mode=True` → unknown key raises `PermissionError`; `strict_mode=False, strict_output=True` → unknown key silently dropped. EVERY validation failure is `PermissionError` (wrong type, non-nullable None, failing `custom_validator`, unparseable datetime string).
+- **`RuleValidator` holds one rule per key** (`self.rules[rule.key] = rule`): a second `ValueRuleValidator` for the same column silently replaces the first, so the later, looser rule wins. When both sides of a merge add the column, keep one rule, the stricter.
 - **Nested `dict` / `list` validation goes through `custom_validator`** (no built-in nested option): call another `RuleValidator.validate_dict` inside it (`isinstance(v, list) and all(isinstance(i, dict) and inner.validate_dict(i) is not None for i in v)`).
   - **Hierarchies:** works at any practical depth. Build the validators bottom-up (innermost first), and each parent rule's `custom_validator` calls the level below. Every level enforces its own `mandatory_keys` / `nullable` / strict-mode rules.
   - **Failures:** any inner exception is re-raised as `PermissionError` for the outer key, with the inner one as `__cause__`. The top-level message is generic, so the real reason is at the end of the cause chain.
