@@ -48,6 +48,11 @@ lagging one, and one that wraps another, takes the same option under the same na
 and default and passes it through. Read how the siblings do it first, and reuse
 that: never a second way (AGENTS "Only what is needed").
 
+**A literal written in two places is one constant (operator).** A route rule
+several routes share is one constant that each route reads; a rule only one
+route uses stays a literal on that route (AGENTS "Constants live at the top of
+the file").
+
 ## Inventory — what `core_lib` already provides
 
 **Decorators (reach for these before any try/except or manual conversion)**

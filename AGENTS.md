@@ -226,7 +226,8 @@ values and cache-key templates, a DataAccess's allow-list and `rule_validator`, 
 constants. A class's own constants open its body, as an entity's `INDEX_*` names and nested enum do (§4) and as a Java
 class's `static final` fields do. Never between two functions, and never beside the one function that reads it.
 Constants that belong together sit together (a filter key beside the field it maps to), and the comment that explains
-a constant moves up with it.
+a constant moves up with it. A literal written in more than one place (a route rule several routes share) is one
+constant that each of them reads; a route rule only one route uses stays a literal on that route (operator).
 
 ---
 
