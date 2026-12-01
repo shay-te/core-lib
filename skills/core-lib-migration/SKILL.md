@@ -29,6 +29,13 @@ dated the latest. A merge that brings another migration with that number means
 you renumber yours to the new head + 1 (filename, `revision`, `down_revision`,
 `.migration_ver`).
 
+## A value an outside service also holds
+
+A migration reaches only the database. When the value it rewrites also lives
+outside it (a payment provider's copy), ship a one-shot job beside it: the host's
+script and its own one-time docker compose file, run once after the migration,
+every piece opening with `# @DEPRECATED@ remove on <date>` (AGENTS.md §9).
+
 ## Naming
 
 - File: `<YYYY-MM-DD>_<N>_<reason_slug>.py` — e.g. `2026-06-21_1_create_db.py`.
