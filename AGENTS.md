@@ -568,6 +568,9 @@ The operator's basic rule, for every library and every host.
   validator, pattern or upload helper of its own.
 - **No wrapper around one call.** Write it at the call site: `Thing.Kind(kind)`, never a `to_kind` / `is_x_allowed` /
   `assert_x` function around a single line, and no reason or key constant only such a wrapper needs.
+- **One helper per concept, and every caller goes through it (operator).** Once a helper owns a concept (how a person
+  is named on screen), no caller calls the lower-level function under it or rebuilds its result by hand: the
+  concept's special cases live only in that helper, and a caller going around it gets them wrong.
 - **Wrong input fails; don't handle every small thing.** A bad value raises where it is used (the enum's `ValueError`,
   the database's error) and the host's existing error handling answers it (`@HandleException`). Add no pre-check,
   translation or message for it. A rule that protects the data (a lock, an ownership check, a validity rule the

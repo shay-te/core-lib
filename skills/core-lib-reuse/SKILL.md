@@ -158,7 +158,8 @@ file, right after the imports (AGENTS "Constants live at the top of the file").
 1. Name the behaviour you need in one phrase ("entity → dict", "missing row → None").
 2. Search the table above and the lib's own `AGENTS.md` Helper map; then
    `grep -rn "def <verb>" <core-lib>/core_lib/`.
-3. If it exists — call it. If it exists at 80% — call it and add the 20%. Before adding the 20% or a new helper, list who
+3. If it exists — call it, never the lower-level function under it (AGENTS "One helper per concept"). If it exists at
+   80% — call it and add the 20%. Before adding the 20% or a new helper, list who
    else could call it and place it where they all can ("A new helper goes where every caller can reach it").
 4. If it genuinely does not — write it in `helpers.py` at the library root,
    record in the docstring that you checked and what was missing, and add its
