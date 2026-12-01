@@ -178,6 +178,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 - **Minimum surface** — every public method has a caller in this change; one
   the plan lists for a LATER step is written in that step. No "may happen"
   branches (§0).
+- **A feature switched off "for now" keeps its code** (operator) — it is turned
+  off in one place (a named constant its callers read, or its call commented out
+  under a line saying it is off for now), never deleted: deleting is for a design
+  change ("Writing core-lib code" in `AGENTS.md`).
 - **A method taking a row id also takes the tenant key** (`project_id`) and
   treats another tenant's row as absent (§6).
 - **Tuning values are module constants, not config**, until a host asks (§6).
