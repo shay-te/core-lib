@@ -212,6 +212,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   sent from code (operator).
 - **A delete that records what it removed** (history, an event) reads the row through
   the cached `get` before the delete, under `@Cache(..., invalidate=True)` (§6).
+- **A cleanup deletes only what is still open** (operator): when what some rows
+  stood on ends, delete the pending ones; a decided row stays, as the user's own
+  delete refuses it. An automatic path never removes more than the manual one may
+  (§6).
 - **Several writes that must land together, or a guard checked before a
   write** (a set-once field, "not answered yet"), are ONE `@Transaction()`
   (`core_lib.connection.transaction_decorator`) on the Service method.
