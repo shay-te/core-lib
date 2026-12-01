@@ -322,6 +322,10 @@ cut whatever this list forbids.
 **When the design changes, delete what the old one left behind:** classes, fixture parameters, docs, docstrings, tests
 of removed behaviour.
 
+**A feature switched off "for now" is not a design change: keep its code (operator).** It is turned off in one place (a
+named constant every surface showing it reads, or its call commented out under a line saying it is off for now) and
+nothing is deleted, so turning it back on is one change.
+
 ---
 
 # Scaffolding skills — MANDATORY routing gate (do not skip)
