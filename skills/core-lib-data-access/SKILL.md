@@ -200,7 +200,8 @@ That is the whole class — no `create`, no guards, domain queries only.
   `create_rule_validator`, and no allow-list entry restating a column's type or
   `nullable=False`. **`update` overrides strip immutable columns** before
   `super().update(id, data)` (§5).
-- **Never returns soft-deleted rows**; don't add `include_deleted` (§5).
+- **Reads skip soft-deleted rows**; one that must also return them takes `include_deleted: bool = False` on the DA's own `all`, or is `all_with_deleted` where `all` already lists something else, never an `all_stored_*` name (operator, §5).
+- **An in-place rewrite that writes no history row is `_overwrite_no_history`** (`_overwrite_history_no_history` for a history row), its service pass-through too, called with the underscore from the caller class on purpose: only an erasure uses it (operator, §5).
 - **No query that exists only for a Service pre-check** (a `get_by_<unique
   columns>` read before a create): the unique index refuses the duplicate and
   the Service's `@DuplicateErrorHandler()` answers 409 (§6).
