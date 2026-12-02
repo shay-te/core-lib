@@ -20,6 +20,20 @@ operator's step.
 
 ---
 
+# Answers come from the code, never a guess (operator rule)
+
+An answer about how the system behaves (what a table holds, who sees a screen, what a request saves) is read in
+the code first, and names where. What is not checked yet is said to be unchecked, never stated as fact.
+
+---
+
+# A question gets an answer, not a change (operator rule)
+
+When the operator asks to check, explain or plan something, an agent reads and answers: it edits no file, a rules file
+included. It changes code only once the operator says which change to make.
+
+---
+
 # A column name is NEVER a string literal — `Entity.column.key`
 
 One rule, stated once, because it is the single most repeated review
@@ -219,7 +233,8 @@ values and cache-key templates, a DataAccess's allow-list and `rule_validator`, 
 constants. A class's own constants open its body, as an entity's `INDEX_*` names and nested enum do (§4) and as a Java
 class's `static final` fields do. Never between two functions, and never beside the one function that reads it.
 Constants that belong together sit together (a filter key beside the field it maps to), and the comment that explains
-a constant moves up with it.
+a constant moves up with it. A literal written in more than one place (a route rule several routes share) is one
+constant that each of them reads; a route rule only one route uses stays a literal on that route (operator).
 
 ---
 
@@ -314,6 +329,10 @@ cut whatever this list forbids.
 
 **When the design changes, delete what the old one left behind:** classes, fixture parameters, docs, docstrings, tests
 of removed behaviour.
+
+**A feature switched off "for now" is not a design change: keep its code (operator).** It is turned off in one place (a
+named constant every surface showing it reads, or its call commented out under a line saying it is off for now) and
+nothing is deleted, so turning it back on is one change.
 
 ---
 
@@ -441,6 +460,87 @@ real case without the mechanism knowing the case exists. If your flagship
 example is importable from library source rather than from `tests/` or
 `examples/`, that is the smell.
 
+## Preset rows a host adds to a library table (operator)
+
+A preset is a row users create their own records from. Its content is the host's, so it never lives in library source.
+When you write presets for a host:
+
+- **Only the basics:** what the record needs to exist (name, type, its texts and choices). Never copy the settings of
+  an existing record (visibility, editability, requirement flags, its colors), even when the data you were handed
+  carries them: whoever creates a record from the preset chooses them. A preset keeps a setting only when it cannot
+  work without it (a lock it enforces).
+- **Every choice gets a color, white `#ffffff` by default** (operator), where the record keeps a color per choice.
+  Write six hex digits: a browser's color picker reads no shorter form.
+- **Every user-facing text is a translation key, each choice included**, translated in every locale file of every app
+  that shows it.
+- **STRICT: a stored text or name is a whole translation key, namespace included; a choice is short, under a stored
+  prefix** (operator). A preset's choices are short names, and the record stores the namespace they share beside them
+  (`options_i18n_prefix: <namespace>.<preset>.options`). An app translates `<prefix>.<choice>` and shows a choice with
+  no such key as written, so a choice a user types reads as typed. That is the only key an app puts together: never
+  from a prefix it hard-codes, and never for any other stored string.
+- **STRICT: name a new key the way the app names its keys** (operator): where they are camelCase, never snake_case.
+  An underscore belongs only in a segment copying a code name the key is looked up by (a column, an enum member), or in
+  a plural suffix. Read the app's locale file before naming a key.
+- **A choice with a key is never shown untranslated** (operator): every place an app shows a stored choice translates
+  it through one shared function that takes the choice and the prefix, while the saved and sent value stays the short
+  choice. Store the prefix only after finding each of those places (forms, tables, filters, chips, comparisons,
+  charts, editors) and checking that each has the record's prefix at hand.
+- **No opt-out choice** such as "Prefer not to say": whoever wants it adds it to their own record.
+- **Hand the rows over as SQL in a Markdown file** in the host's repository when they are added by hand. A one-off
+  query repairing rows already added is given in chat and never kept in that file (operator).
+- **All the rows go in one bulk `INSERT`** (operator), so either all are added or none.
+- **Before it, fix the id's auto-increment** (operator): a row once inserted with a hand-written id leaves the sequence
+  behind and the next insert fails. Write a block that is safe to run on a healthy table: create the sequence if it is
+  missing, make it the column's default, and set it past the highest id, soft-deleted rows included.
+- **Timestamps in that SQL are a plain `NOW()`** (operator), with no time zone conversion.
+- **Instructions and placeholders follow the next section.**
+
+## Instructions and placeholder text for form fields (operator)
+
+Wherever you write a form field's instructions or placeholder, write them as a UX writer would: clear, short and
+natural.
+
+1. Instructions are friendly, simple and conversational. They **start with "Need help?"**, followed by useful guidance.
+2. Placeholders are short, clear and about the question: a natural example, or a prompt saying what to enter or select.
+3. Don't repeat the question when you don't need to, don't over-explain a clear one, and keep instructions short.
+4. By field type: a text field says what information to give; a textarea invites the user to elaborate, with examples
+   where they help; a dropdown says what to select; a multi-select says **"Select all that apply."**; a yes/no stays
+   simple ("Select yes or no"); a conditional field says when to fill it ("If yes, please...").
+5. **Keep the question's wording and meaning.** Never rewrite or rename it unless asked.
+6. Don't invent questions or fields. Keep the options you are given, and reword them only when asked. Text never names
+   a choice the field doesn't offer.
+7. Use inclusive, respectful, professional language, in every translation too.
+8. A field type the operator names is kept. With only a question, pick the best type. Asked which type fits, recommend
+   one and say briefly why.
+
+When the operator asks for the texts in chat, handle each question on its own, with no extra introduction, conclusion
+or explanation:
+
+> **Type:** Text / Textarea / Single-select dropdown / Multi-select checkboxes / Date picker / Yes-No
+>
+> **Instructions:** *Need help? Share your hobbies, interests, favorite activities, and how you enjoy spending your
+> free time.*
+>
+> **Placeholder:** Describe your hobbies, interests, and how you like to spend your free time.
+
+The italics only mark the instructions in chat; the stored text has no asterisks.
+
+## Store one unit, convert only for display (operator)
+
+A measured quantity (a length, a weight, a distance) has one stored unit, metric, in whole numbers. The library and
+its host never learn a second one.
+
+- **The column holds that unit**, and so does everything that reads or writes it: arguments, returned dicts, filters,
+  search indexes, import and export. A comment on the column, or its name, says which unit it is.
+- **Another unit is only a way of showing the value**, applied where it is shown, by whoever shows it. It is never
+  stored, and a library function never takes a "unit" argument to return a converted number.
+- **Limits are in the stored unit**, declared once in a constants enum the validator reads and clients are sent,
+  never repeated in another unit.
+- **A picker in the other unit keeps the stored values and only renames them**, so a picked value is never converted
+  back, which would drift by a rounding.
+- **Text being imported is read as the stored unit only.** A value naming another unit is refused, never stored as if
+  it were the stored one.
+
 ## The other direction: the library owns the rules about its own data
 
 Agnosticism keeps the host's content OUT of the library. The mirror rule keeps the library's own knowledge IN it:
@@ -460,6 +560,21 @@ it (which status to answer, what to log). Example: pii-core-lib removes the stri
 in the same pass as its patterns) and never knows what they are; the admin backend passes the client's own first,
 middle and last name, and decides that the shared user card is where that runs.
 
+**A rule every write of a row must obey runs inside the library's own write method, never in a host's service before
+it (operator).** The library's Service `update` refuses (400 / 409 / 422) for every caller; a check one host runs
+before calling it is skipped by every other caller (§6.3). Example: objective_love's `OrganizationService.update`
+applies `organization_helpers.py`'s rules to the tenant owner's Settings, the LLM tools and the internal onboarding alike.
+
+**When a second host needs code the first host already wrote, move it into the shared library and point both at
+it — never a copy in the new host (operator).** The first host must keep working: its callers import the library,
+and a thin wrapper stays in that host only for what it alone adds, passed in through a neutral parameter. The same
+holds for any package two products share, UI code included.
+
+**A host that reads another product's tables builds the core lib that owns them, as ob-love-bridge builds
+`AdminCoreLib` (operator).** The internal admin reads the customer admins (`admin_user`) through `AdminCoreLib`, whose
+config, wheels and secrets it then carries; never a copy of the entity, a query of its own, or an HTTP call to the other
+app. A read the host needs and the lib lacks is added to that lib.
+
 Do not confuse this with "fix the consumer, not the shared library": that rule is about not bending a shared
 library to work around a consumer's problem. A rule about the library's own data is not a consumer's problem; it
 was missing from the library.
@@ -468,6 +583,10 @@ was missing from the library.
 
 The operator's basic rule, for every library and every host.
 
+- **Unsure of the approach, ask before writing code (operator).** Where the data comes from, which lib builds what, a
+  write that changes who may do something: name the options and wait for the answer. Never start editing and ask after.
+  A repo with a sibling of its kind (a second admin app, another core-lib) takes the sibling's structure as it is:
+  what the sibling has no example of is asked for first, never invented.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
@@ -481,8 +600,21 @@ The operator's basic rule, for every library and every host.
   route, method or event, read the code that serves it and send exactly its path, names and values. Never write a call
   for one that may exist later, never add a step the other side already takes itself, and remove what a merged change
   added that nothing needs.
+- **A member of a family supports what its siblings support (operator).** A new or lagging one, and one that wraps
+  another, takes the same option under the same name and default and passes it through, so a feature the caller has
+  on its siblings works on it too. See how the siblings do it before adding it; never a second way.
+- **A name shown in two places reads one source (operator).** A message naming a form field calls the function the
+  form takes its label from, never a second lookup (a stored definition's name or display label): the words differ by
+  language, and a stored label can outlive the setting that chose it.
 
 ## Before writing a helper, check core-lib for it
+
+**Use only existing tools — write no new code they cover (operator, strict).** Before writing any function, helper,
+wrapper, constant, data-access method or service, search `core_lib` (its helpers, decorators, connections) and, in a
+`*-core-lib`, the libs it imports. Use what does the job even when it is a near fit: adapt the call site, never a
+variant. New code only for what nothing existing does, the smallest change, and the summary names what was searched.
+
+**No overbuilding (operator, strict).** Build only what the task asks: no rule tables, enums, status markers, retries, background workers, config or parameters for cases the task does not name, and no flexibility "for later". The smallest code that does the job; when in doubt, leave it out.
 
 The third form of the same mistake. A mirror type re-declares a shape; a
 re-typed constant re-declares a name; a hand-rolled helper re-declares
@@ -1068,6 +1200,8 @@ def main(cfg):
 ### 3.4 Composition rules that bite
 
 - **NEVER compose another repo's config group in your defaults list** (`- other_core_lib`). Resolving `pkg://other_core_lib.config` from a sibling repo fails in some environments with `Could not load 'other_core_lib'`. If your lib composes another CoreLib and needs a section of its config (e.g. one lib needs another's `core_lib.<section>`), provide that section INLINE in your own yaml (and in the test `config.yaml` under `_self_`).
+- **A host app (the Flask or worker repo, not a lib) lists every core lib it builds, and every lib those build, flat in its `config/app_config.yaml` defaults, its own lib last** (operator rule; `ob-love-admin-backend` is the reference). Never a config group of libraries: Hydra drops a group with one `~` override but not a plain entry, so tests needing fewer libraries get their own `tests/data/config/config.yaml`.
+- **A lib's settings sit under its own `core_lib.<lib>` section, never a global node** (`keycloak:`, `solr:`). Hydra merges same-named nodes of every composed lib key by key, so one lib silently reads another's values: the internal admin keeps its realm at `core_lib.admin_admin_core_lib.keycloak`, because admin_core_lib's global `keycloak` is the customer realm.
 - When a compose file mixes a `defaults:` list with inline keys, the defaults list must contain `_self_` (otherwise hydra warns and the merge order is unspecified).
 - The base `core_lib` group defines `core_lib.cache.memcached.url.host` as `${oc.env:MEMCACHED_HOST}` with NO default. OmegaConf interpolation is LAZY, so merely composing `- core_lib` works without the variable (the older libs test suites prove it) — it explodes only when something actually RESOLVES that node (an older lib’s constructor does, eagerly). Set `MEMCACHED_HOST=localhost` in the test `.env` whenever your lib (or a composed sibling) might touch the cache section — it is a one-line insurance against an `InterpolationResolutionError` that appears only at first access.
 
@@ -1112,10 +1246,14 @@ Rules, each load-bearing:
 - **A unique key is `Index(NAME, 'col_a', 'col_b', unique=True)`, never `UniqueConstraint`** (`op.create_index(..., unique=True)` in the migration), as every entity in the older libs declares it. The database enforces both the same way, but an index changes with a plain drop and create on every database, while SQLite cannot alter a constraint without batch mode.
 - **Mixin choice decides the DataAccess base** (§5). `SoftDeleteMixin` gives `created_at`/`updated_at`/`deleted_at` (all Python-side `default=`, no `server_default`, forced to the end of the table via `_creation_order`). `SoftDeleteTokenMixin` adds ONLY `deleted_at_token` (Integer, default 0) — **an entity used with `CRUDSoftDeleteWithTokenDataAccess` needs BOTH mixins** (`class X(Base, SoftDeleteMixin, SoftDeleteTokenMixin)`), because the token delete stamps both `deleted_at` and `deleted_at_token`.
 - **Use the token mixin whenever the table carries a UNIQUE index over business columns.** The live-row marker is `deleted_at_token == 0`, so the unique index is declared over `(business_cols..., deleted_at_token)` — a soft-deleted row (token = deletion epoch) no longer collides with a re-created live row. **(divergence: the current convention’s `Workspace` has a unique `project_id` index with only `SoftDeleteMixin` — a delete-then-recreate on the same project collides with the dead row. Known latent gap; do not copy it into a new entity.)**
+- **The token is the deletion's epoch SECOND, so the same business key soft-deleted twice within one second collides with its own dead row** on the unique index. A save of a whole list therefore never deletes every row and inserts the list again: it adds the new keys, soft-deletes the ones left out and updates the kept ones in place.
 - **Every index, unique or not, gets a class-constant name** referenced from `__table_args__` AND from the migration — the name exists in exactly one place.
 - **No database schema of its own.** The tables sit in the host's default schema, beside the host's own — never `{'schema': ...}` in `__table_args__`. Every core-lib entity shares `Base.metadata`, so a host's `create_all` (`create_db: true`) would fail on a schema that does not exist yet, and the lib would need a `CREATE SCHEMA` hook, schema-wide grants and search-path caveats that no other lib has. Instead, prefix a table name with the library's name when the bare name could clash with a host's table (`foo_event`, never `event`; indexes `ix_foo_event_*`), and name the module and the class after the table (`foo_event.py`, `FooEvent`).
 - **Any column with a `server_default` MUST also carry the matching Python `default=`** (`default=0, server_default='0'`). With only `server_default`, a freshly inserted ORM row holds `None` for the column until re-fetched — which surfaces as `None` through `@ResultToDict` and as `DetachedInstanceError` under lazy refresh. This was a real bug that hand-written fake-DA tests hid and the real composed stack exposed.
 - VARCHAR lengths are always explicit (`VARCHAR(length=255)`, names get 512, keys/paths get 1024). Free text is `Text`. Dict payloads are `JSON` columns named `meta_data` (not `metadata` — that name collides with SQLAlchemy).
+- **An option chosen when a row is created is stored in that row's `meta_data` (operator)**, under a key from one enum. A row with no value reads as the safe behaviour, so old rows need no backfill; match the value that changes the behaviour (`is False`), never its absence. One Service method answers it, and every read the option changes asks that method: find them all in the change that adds the option.
+- **Don't add a database call for another column of a row you already read (operator: "why we need another db call").** An "exists" read that a second question needs more from becomes one cached read returning the columns both need, and the Service answers each question from it. A rule over a `meta_data` value is then one Python function, not a JSON filter repeated per query. When "no row" is a common answer, return a list: `@Cache` stores an empty list and never `None`.
+- **A pending row that later creates another (a request awaiting approval) carries the option to it (operator).** Store it on the pending row's `meta_data` under the same key, built and validated by the same Service method, and pass the stored value when creating the other row. Until that row exists, reads follow the pending row; a rejected or removed one reads as the safe behaviour. Every flow that creates the row is such a read and write too.
 - FKs whose child rows must die with the parent declare it in the schema: `ForeignKey('document.id', ondelete='CASCADE')` (collaborators/favorites die with their document — `empty_trash` relies on it).
 - **An enum a table uses is NESTED inside its entity class and read as `Thing.ThingKind`**, never declared at module level beside it; every entity in the older libs does this. Name it for what it holds (`ThingKind`, `ThingStatus`), not a bare `Kind`/`Status`: a host that publishes enums by class name would get two `status` keys.
 - **No `__mapper_args__` on an entity, `eager_defaults` included.** SQLAlchemy 2.0 (the pinned version) already reads server-generated values back on INSERT, and no core-lib entity sets mapper options. This rule and the nested-enum rule above are checked in SOURCE by a test — an `ast` walk over `entities/` with a planted-offender case — because the enum rule, written down alone, was broken anyway.
@@ -1382,6 +1520,7 @@ Rules:
 - **Cache every read whose key bounds its result, and invalidate on every write the code makes (operator rule).** A by-id `get` and a per-tenant or per-parent list are cached; only a paged read or one keyed by an open-ended filter stays uncached. Every write the library makes clears every key it changes, for every tenant or parent the change reaches (a row listed under several tenants clears each one's list), through one invalidation method the writers share. Data changed outside the library (inserted or edited by hand in the database) is cleared by hand by the operator: that is never a reason to leave a read uncached, and never a reason to assume a write path exists.
 - **The cache is JSON (memcached, redis): a dict's int keys come back as strings.** A read that returns `{int id: ...}` caches the rows (`@Cache` over `@ResultToDict` on a private method) and builds the dict after the cache, or every lookup by int misses on a cache hit while the cold call works.
 - **A cache key never carries a version (operator, strict).** No `_v2`, and no key change when an entity gains a column or a migration rewrites cached rows, even for a whole row cached with no expiry: the operator always flushes the cache. Write no fallback or test for a record cached by an earlier release, and don't raise it as a review finding.
+- **A whole row cached with no expiry (`@Cache` without `expire` never expires) has a version in its key, and the change that adds a column to its entity, or a migration rewriting its stored rows, bumps it** (`get_organization_v5_{organization_id}`). Otherwise the deploy keeps serving the previous release's records: a reader of the new column raises `KeyError`, and a write that merges into the stale record writes it back over the migrated row. The regression test serves a record under the previous key and expects the new one (objective_love's `tests/test_organization.py`, `_serve_records_cached_without`).
 - A write that must also evict a key templated on DIFFERENT params uses the empty-body eviction-hook pattern: a private method decorated `@Cache(OTHER_KEY, handler_name=..., invalidate=True)` whose body is `pass`; the real write calls it with the params that fill the template (the current convention’s `_invalidate_project_mapping(project_id)` called by `delete`).
 - **Tenant-boundary discipline:** the external tenant key (`project_id`) is translated to the internal row key (`workspace_id`) in exactly one place — a `resolve_<x>_id(project_id)` (cached read that raises a domain `LookupError` subclass when absent) and/or an idempotent `ensure_<x>(project_id, ...)` get-or-create that recovers from a concurrent-create 409 by re-reading. Every other service method takes `project_id`, resolves it internally, and scopes ALL queries by the internal id — a cross-tenant call is a 0-rowcount/`None`/404, never a leak.
 - **A public method that takes a row id also takes the tenant key** (`cancel(appointment_id, project_id)`) and treats another tenant's row as absent — a primary key is not authority to read or write. The tell is a public method whose only argument is an id.
@@ -1389,7 +1528,9 @@ Rules:
 - **The value most callers pass is the parameter's default; a caller passes it only when it differs** (operator): a call repeating the usual value is duplication. Host-specific values keep no default ("this library is AGNOSTIC").
 - Missing required args raise `ValueError` at the top of the method. Argument guards that several services share live together in ONE `<topic>_helper.py` (`argument_helper.py`: `require_id`, `to_naive_utc`, …) — never one function per file, never a bare `helper.py`. Mutations return the affected rowcount so a caller can detect a no-op (missing row / cross-tenant) without an extra read. Getters return `None` for absent (swallowing the DA's 404); "payload builder" methods that must exist raise `StatusCodeException(HTTPStatus.NOT_FOUND, ...)` themselves.
 - **Let the database refuse what it can: no Service pre-check repeats a constraint.** A create whose duplicate is an error does not look the row up first: the unique index raises and `@DuplicateErrorHandler()` on the Service's `create` answers 409, while the read adds a query and a race window for nothing (`if existing: update else: create` is for an upsert only). Likewise a by-id write does not `get` the row first to raise 404: it is the DataAccess `update` under `@Cache(..., invalidate=True)`, as in the template above. The same holds for an external API that refuses a duplicate (an identity provider answering 409 for an existing account): call the create, catch only that one status as the answer, and let every other error propagate. A setting the external system already holds (an identity provider's link lifespan) is set there, not sent from code (operator).
+- **A request writing one row per item (a list of ids) checks every item first, and one failing check refuses the whole request; a row the database refuses alone (409 duplicate, 423 locked) is caught per item and reported, and the rest are still written.** Catch only those statuses, let every other error out, and answer a dataclass naming what was written and what was refused. No `@Transaction()` around such a loop: a caught `IntegrityError` leaves the transaction failed, and every item after it would be lost.
 - **A delete that records the row it removes (a history row, an event, a log item) reads it through the cached `get` BEFORE the delete**, under `@Cache(..., invalidate=True)`: a soft-deleted row no longer reads, and `get` 404s an absent id before anything is written.
+- **A cleanup deletes only what is still open (operator).** When what some rows stood on ends (a grant, a link, a parent), delete the ones still pending; a decided row stays as it was left, exactly as the user's own delete refuses it. An automatic path never removes more than the manual one may.
 - **A Service takes enum members, never their ints.** A parameter typed `Thing.ThingKind` receives the member. Converting a request's int into it is the host's job at its own boundary, so the Service neither converts nor re-checks it; an int or a wrong value fails in the DataAccess's `RuleValidator`.
 - **A row's PARENT can be soft-deleted too, and that is still an absence.** Swallowing the 404 on the row you asked for is only half of it: a read that walks stored children and resolves each one's parent hits rows whose parent went away after they were written, and it must skip rather than raise. Get this wrong on ONE method and the surface becomes incoherent — in the case that prompted this rule, `history`, `scores`, `latest_per_scale` and `compare_pair` all returned empty on a soft-deleted parent while `result_for` raised a `ValueError` from a PURE ENGINE's argument guard, so the caller got an error naming a parameter rather than the record. Swallow only 404 (a helper like `row_or_none(get, row_id)` at the library root, since a DataAccess needs it too) — catching the base `StatusCodeException` turns a 409 into a silent "not found".
 - Services return plain dicts (via `@ResultToDict`) — a host app or test reads fields as `row[Thing.name.key]`. Enum columns arrive as their INT VALUE, datetimes as epoch floats (§12).
@@ -1582,7 +1723,15 @@ class ThingDueJob(Job):
 - **A job that raises is only LOGGED** (§12). When a silent failure matters — a purge, a watchdog — the service method the job calls alarms through the lib's observer (the host's listener delivers it) and then re-raises; the job stays a one-line delegation.
 - **A retention purge: one anchor timestamp per table, one period per table from config.** The cutoff (`SELECT now() - make_interval(months => :months)`) is computed by the DATABASE once per table per run and reused for every batch; a NULL anchor (an open case) is never purged; a period of 0 / empty means never. No per-row `expires_at` or retention class — changing a period then applies to every row, with nothing to backfill.
 - **A batch run (a job, a one-shot backfill) logs its progress at INFO (operator):** each phase's start and end, each page (rows done, last id, elapsed, running counts) and each row (its id, the users it is about, its result). A run that logs only its start and its end looks stuck.
-- **A one-shot backfill is temporary code, marked for removal (operator):** every piece it adds (the service method, the paged read it needs, its wiring, the host's script and docker service, their tests) sits between `# @DEPRECATED@ remove on <date>` and `# @DEPRECATED ENDS@`, or opens a whole file with the first, so one grep deletes all of it once it has run on production. It runs again safely: a row already done is skipped, never redone.
+- **An import a host runs by hand follows the import the family already has (operator):** the same env var names, a
+  log of what it will write and as whom followed by a wait before it writes, its own compose service and entrypoint
+  with background jobs off, and its input folder out of Git and the image (it holds client data). It writes through
+  the service the app writes with. One bad row never stops the others: a status-code error from any step of a row
+  (a lookup's 404, a create's 400 or 409) is caught for that row. Each row saved logs a success line naming the
+  record it went to and its identifying value, and the report ends with every row not imported: its row as the
+  spreadsheet shows it (the header is row 1, blank rows counted), the identifying value as the file writes it, and
+  why, so the operator can fix it or send it to the client.
+- **A one-shot backfill is temporary code, marked for removal (operator):** every piece it adds (the service method, the paged read it needs, its wiring, the host's script and its own one-time docker compose file, their tests) sits between `# @DEPRECATED@ remove on <date>` and `# @DEPRECATED ENDS@`, or opens a whole file with the first, so one grep deletes all of it once it has run on production. It runs again safely: a row already done is skipped, never redone.
 - **Test consequence:** a `startup` job queries its table the moment `start_core_lib()` runs — before any test created rows. The test helper must then pre-create tables on the FACTORY engine AND run `install()` before `start_core_lib()` (an older lib’s helper, §13.4). A lib with no startup jobs skips both.
 
 ## 10. SDK-backed backends (object storage etc.) — the `connections/` pattern
@@ -1686,6 +1835,7 @@ def downgrade():
 ```
 
 - Table names: `Entity.__tablename__`. Column names: `Entity.col.key` (works here — the mapping is fully configured by import time, unlike inside the entity's own class body, §4). Index/constraint names: `Entity.INDEX_*` constants. **The ONLY string literal permitted is the ForeignKey target** (`ForeignKey('workspace.id')`, with `ondelete='CASCADE'` where the entity declares it). Writing `'thing'` or `'workspace_id'` as a literal is exactly the "not paying attention to the smallest details" review rejection.
+- **An enum value is its member's `.value`, never a bare number (operator)**: a default, a `WHERE` or a backfill names `LicensePlan.UNA_START.value`. Only a number that is no member stays a named constant, such as a data migration's shift (`PLAN_SHIFT = 1`): read off the enum, it would also apply a later renumbering.
 - Type mapping: `IntEnum(X)` column → `sa.Integer`. `VARCHAR` keeps its exact length. `JSON` → `sa.JSON`, `Text` → `sa.Text`.
 - Mixin columns are SPELLED OUT per table, in this order after the business columns: `created_at` (`default=datetime.utcnow`), `updated_at` (`default=datetime.utcnow, onupdate=datetime.utcnow`), `deleted_at` (`default=None`), and for token entities `deleted_at_token` (`sa.Integer, default=0`).
 - Unique indexes over soft-deletable rows include the token column and take their name from the entity constant: `sa.Index(A.INDEX_DOCUMENT_USER, A.document_id.key, A.user_id.key, A.deleted_at_token.key, unique=True)`.
@@ -1699,6 +1849,7 @@ def downgrade():
 - **`CRUD.create(data)`** returns the ENTITY instance (id populated; session `expire_on_commit=False`, auto-commit on context exit). Validates with `strict_mode=False` (unknown keys pass; keys the entity lacks are skipped; `'id'` is skipped).
 - **`CRUD.update(id, data)`** returns **`None`** (base). It validates with plain `validate_dict(data)` — which is ALWAYS strict-mode (see next bullet) — and does NOT filter soft-deleted rows. If your service needs a rowcount, your DA override must `return session.query(...).update(...)` itself.
 - **`RuleValidator.validate_dict` gotcha:** the method's own defaults (`strict_mode=True, strict_output=False`) override the constructor's — constructor-level settings apply only when the caller passes `None` explicitly. `strict_mode=True` → unknown key raises `PermissionError`; `strict_mode=False, strict_output=True` → unknown key silently dropped. EVERY validation failure is `PermissionError` (wrong type, non-nullable None, failing `custom_validator`, unparseable datetime string).
+- **`RuleValidator` holds one rule per key** (`self.rules[rule.key] = rule`): a second `ValueRuleValidator` for the same column silently replaces the first, so the later, looser rule wins. When both sides of a merge add the column, keep one rule, the stricter.
 - **Nested `dict` / `list` validation goes through `custom_validator`** (no built-in nested option): call another `RuleValidator.validate_dict` inside it (`isinstance(v, list) and all(isinstance(i, dict) and inner.validate_dict(i) is not None for i in v)`).
   - **Hierarchies:** works at any practical depth. Build the validators bottom-up (innermost first), and each parent rule's `custom_validator` calls the level below. Every level enforces its own `mandatory_keys` / `nullable` / strict-mode rules.
   - **Failures:** any inner exception is re-raised as `PermissionError` for the outer key, with the inner one as `__cause__`. The top-level message is generic, so the real reason is at the end of the cause chain.

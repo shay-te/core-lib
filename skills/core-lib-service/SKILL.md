@@ -157,6 +157,11 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 
 ## Rules to enforce (from AGENTS.md)
 
+- **An import run by hand** follows the existing import's pattern and env vars, writes through the app's own service,
+  catches each row's status-code errors, logs a success line per row saved, and ends its report with every row not
+  imported: spreadsheet row, identifying value and reason (operator; AGENTS §9, "An import a host runs by hand").
+- **A getter under `@NotFoundErrorHandler()` raises 404, never returns `None`**: check the DataAccess before writing
+  `if not row` after a lookup.
 - **Extends `Service`** — every class in this folder. And the corollary: if a
   module here is not a Service, it does not belong in `service/`. That folder
   is a layer, not somewhere to park a helper.
@@ -172,6 +177,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 - **Minimum surface** — every public method has a caller in this change; one
   the plan lists for a LATER step is written in that step. No "may happen"
   branches (§0).
+- **A feature switched off "for now" keeps its code** (operator) — it is turned
+  off in one place (a named constant its callers read, or its call commented out
+  under a line saying it is off for now), never deleted: deleting is for a design
+  change ("Writing core-lib code" in `AGENTS.md`).
 - **A method taking a row id also takes the tenant key** (`project_id`) and
   treats another tenant's row as absent (§6).
 - **Tuning values are module constants, not config**, until a host asks (§6).
@@ -206,6 +215,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   sent from code (operator).
 - **A delete that records what it removed** (history, an event) reads the row through
   the cached `get` before the delete, under `@Cache(..., invalidate=True)` (§6).
+- **A cleanup deletes only what is still open** (operator): when what some rows
+  stood on ends, delete the pending ones; a decided row stays, as the user's own
+  delete refuses it. An automatic path never removes more than the manual one may
+  (§6).
 - **Several writes that must land together, or a guard checked before a
   write** (a set-once field, "not answered yet"), are ONE `@Transaction()`
   (`core_lib.connection.transaction_decorator`) on the Service method.
@@ -217,6 +230,11 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   calls both pass the check. A Service never touches a session (operator): it never
   opens, takes or passes one, and calls only DataAccess methods. A worker thread is not part
   of the transaction, and nothing is atomic across connections (§6, §12).
+- **One row per item of a list** (create a row for each id): check every item
+  first, so one failing check writes nothing; catch per item only the statuses
+  that refuse that row alone (409, 423), report them in the result, and write
+  the rest. No `@Transaction()` around the loop: a caught `IntegrityError`
+  leaves the transaction failed for every item after it (§6).
 - **A date anchoring a deadline or retention, never correctable later**, is
   refused in the future and before the date it follows (§6).
 - **A list shown beside a create that routes by its inputs** takes the same
@@ -227,6 +245,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   flow, never a host's "find the row, then write to it" (§6.5). A caller that
   differs only in the recipient shares the extracted public step (the provider
   send) and resolves the recipient in its own Service, never from the client.
+- **A rule every write of a row must obey runs in the library's own write
+  method** (operator): its `update` refuses for every caller (400 / 409 /
+  422), never a host's service checking before it calls the write, which every
+  other caller skips (§6.3, "The other direction" in `AGENTS.md`).
 - **A decorator shipped for hosts** checks its parameter names and derived
   identifiers at decoration time; options after the first are keyword-only (§8).
 - **State transitions** (stateful entities) write a history row + an outbox row
