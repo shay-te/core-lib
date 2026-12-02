@@ -53,6 +53,12 @@ several routes share is one constant that each route reads; a rule only one
 route uses stays a literal on that route (AGENTS "Constants live at the top of
 the file").
 
+**A name shown in two places reads one source (operator).** A message naming a
+form field calls the function the form takes its label from, never a second
+lookup (a stored definition's name or display label): the words differ by
+language, and a stored label can outlive the setting that chose it (AGENTS
+"Only what is needed").
+
 ## Inventory — what `core_lib` already provides
 
 **Decorators (reach for these before any try/except or manual conversion)**
