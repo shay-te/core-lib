@@ -645,7 +645,7 @@ next reader does not re-check.
 
 A `*-core-lib`'s `AGENTS.md` carries a **Helper map**: one line per function in its `helpers.py` and `*_helper.py` modules, plus the constants other modules import, saying what each does. Read it before writing a helper, since the one you need may already sit one module over, and add, rename or remove the line in the same change as the code. A lib without a map gets one the first time someone works in it.
 
-**A helper two packages need lives in the lowest one both import (operator).** When a lib and a project or lib that imports it carry the same logic, it moves into the imported lib and both import it; a domain-free one both could take from `core_lib` goes to `core_lib`. Never a copy on each side. The lib ships before its importers use the helper.
+**A helper two packages need lives in the lowest one both import (operator).** When a lib and a project or lib that imports it carry the same logic, it moves into the imported lib and both import it; a domain-free one both could take from `core_lib` goes to `core_lib`. Never a copy on each side. The lib ships before its importers use the helper. A merge that edits the old copy of moved code ports that edit into the library's copy, deletes the old file and repoints every import (operator).
 
 ### Use the call that already returns it — no new function per field
 

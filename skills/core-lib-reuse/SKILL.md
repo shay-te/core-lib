@@ -140,6 +140,8 @@ it does, never for what the host passes); which strings (the client's own names)
 
 Already written in one host and now needed by a second? Move it into the library and point both at it, never a
 copy; the first host keeps working, with a thin wrapper only for what it alone adds (same AGENTS section).
+A merge that edits the old copy of code you moved: port that edit into the library's copy, delete the old file and
+repoint every import (operator).
 
 ## A new helper goes where every caller can reach it (operator)
 
