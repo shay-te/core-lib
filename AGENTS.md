@@ -592,6 +592,9 @@ The operator's basic rule, for every library and every host.
 - **A member of a family supports what its siblings support (operator).** A new or lagging one, and one that wraps
   another, takes the same option under the same name and default and passes it through, so a feature the caller has
   on its siblings works on it too. See how the siblings do it before adding it; never a second way.
+- **A name shown in two places reads one source (operator).** A message naming a form field calls the function the
+  form takes its label from, never a second lookup (a stored definition's name or display label): the words differ by
+  language, and a stored label can outlive the setting that chose it.
 
 ## Before writing a helper, check core-lib for it
 
