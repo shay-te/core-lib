@@ -137,6 +137,9 @@ to get it.
 | `CRUDSoftDeleteDataAccess` | soft | `SoftDeleteMixin` | `get()` filters `deleted_at IS NULL`; `delete()` sets it |
 | `CRUDSoftDeleteWithTokenDataAccess` | soft | both mixins | same + indexed `deleted_at_token` lookup |
 
+The token is the deletion's epoch second: a key soft-deleted twice in one second collides on its unique index. A
+list save adds the new keys, soft-deletes the left-out ones and updates the kept ones; never delete all, then insert.
+
 Constructor for all CRUD variants:
 `__init__(self, db_entity, db: SqlAlchemyConnectionFactory, rule_validator: RuleValidator = None)`.
 
