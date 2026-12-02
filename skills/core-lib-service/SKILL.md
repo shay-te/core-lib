@@ -178,6 +178,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 - **Minimum surface** — every public method has a caller in this change; one
   the plan lists for a LATER step is written in that step. No "may happen"
   branches (§0).
+- **A feature switched off "for now" keeps its code** (operator) — it is turned
+  off in one place (a named constant its callers read, or its call commented out
+  under a line saying it is off for now), never deleted: deleting is for a design
+  change ("Writing core-lib code" in `AGENTS.md`).
 - **A method taking a row id also takes the tenant key** (`project_id`) and
   treats another tenant's row as absent (§6).
 - **Tuning values are module constants, not config**, until a host asks (§6).
@@ -212,6 +216,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   sent from code (operator).
 - **A delete that records what it removed** (history, an event) reads the row through
   the cached `get` before the delete, under `@Cache(..., invalidate=True)` (§6).
+- **A cleanup deletes only what is still open** (operator): when what some rows
+  stood on ends, delete the pending ones; a decided row stays, as the user's own
+  delete refuses it. An automatic path never removes more than the manual one may
+  (§6).
 - **Several writes that must land together, or a guard checked before a
   write** (a set-once field, "not answered yet"), are ONE `@Transaction()`
   (`core_lib.connection.transaction_decorator`) on the Service method.
@@ -223,6 +231,11 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   calls both pass the check. A Service never touches a session (operator): it never
   opens, takes or passes one, and calls only DataAccess methods. A worker thread is not part
   of the transaction, and nothing is atomic across connections (§6, §12).
+- **One row per item of a list** (create a row for each id): check every item
+  first, so one failing check writes nothing; catch per item only the statuses
+  that refuse that row alone (409, 423), report them in the result, and write
+  the rest. No `@Transaction()` around the loop: a caught `IntegrityError`
+  leaves the transaction failed for every item after it (§6).
 - **A date anchoring a deadline or retention, never correctable later**, is
   refused in the future and before the date it follows (§6).
 - **A list shown beside a create that routes by its inputs** takes the same
