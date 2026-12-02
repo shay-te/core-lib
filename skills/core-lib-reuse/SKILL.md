@@ -46,7 +46,8 @@ both sides import it. Never a copy on each side.
 **A member of a family supports what its siblings support (operator).** A new or
 lagging one, and one that wraps another, takes the same option under the same name
 and default and passes it through. Read how the siblings do it first, and reuse
-that: never a second way (AGENTS "Only what is needed").
+that: never a second way, and nothing no sibling has without asking the operator
+first (AGENTS "Only what is needed").
 
 **A literal written in two places is one constant (operator).** A route rule
 several routes share is one constant that each route reads; a rule only one
@@ -125,7 +126,8 @@ those go in that library or that product.
 A helper about the data a `*-core-lib` stores — a value's shape, its validity, its encoding — belongs in that
 library, public, even if one host is its only caller today. Ask: **would a second host storing the same thing need
 it?** If yes, write it in the library; the host calls it and keeps only its own policy (the status it answers, what
-it logs). What the host owns (option lists, key names, thresholds) comes in as a parameter. Written in the host,
+it logs). A rule every write of the row must obey runs inside the library's own write method, never in the host's
+service before it (operator; core-lib-service skill). What the host owns (option lists, key names, thresholds) comes in as a parameter. Written in the host,
 the next product re-implements it and the copies drift (AGENTS "The other direction: the library owns the rules
 about its own data"). Example: matching given strings in text is pii-core-lib's (`scrub(strings_to_scrub=)`, named for what
 it does, never for what the host passes); which strings (the client's own names) and on which screen is the host's.
