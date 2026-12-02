@@ -560,6 +560,11 @@ it (which status to answer, what to log). Example: pii-core-lib removes the stri
 in the same pass as its patterns) and never knows what they are; the admin backend passes the client's own first,
 middle and last name, and decides that the shared user card is where that runs.
 
+**A rule every write of a row must obey runs inside the library's own write method, never in a host's service before
+it (operator).** The library's Service `update` refuses (400 / 409 / 422) for every caller; a check one host runs
+before calling it is skipped by every other caller (§6.3). Example: objective_love's `OrganizationService.update`
+applies `organization_helpers.py`'s rules to the tenant owner's Settings, the LLM tools and the internal onboarding alike.
+
 **When a second host needs code the first host already wrote, move it into the shared library and point both at
 it — never a copy in the new host (operator).** The first host must keep working: its callers import the library,
 and a thin wrapper stays in that host only for what it alone adds, passed in through a neutral parameter. The same
@@ -580,6 +585,8 @@ The operator's basic rule, for every library and every host.
 
 - **Unsure of the approach, ask before writing code (operator).** Where the data comes from, which lib builds what, a
   write that changes who may do something: name the options and wait for the answer. Never start editing and ask after.
+  A repo with a sibling of its kind (a second admin app, another core-lib) takes the sibling's structure as it is:
+  what the sibling has no example of is asked for first, never invented.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
