@@ -20,6 +20,15 @@ operator's step.
 
 ---
 
+# Read the rules before any task; no core-lib checkout, no task (operator, strict)
+
+Before every task, in any repository, an agent reads that repository's `AGENTS.md`, this file and `skills/`. When
+the task has no `core-lib` checkout, it stops and asks the operator to pull it. What the operator teaches during a
+task is written into that repository's `AGENTS.md`, and into this file or the matching skill when it holds for every
+library.
+
+---
+
 # Answers come from the code, never a guess (operator rule)
 
 An answer about how the system behaves (what a table holds, who sees a screen, what a request saves) is read in
