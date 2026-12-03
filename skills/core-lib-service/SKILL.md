@@ -132,12 +132,11 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 - **The cache is JSON: a dict's int keys come back as strings.** Cache the rows
   (a private `@Cache` + `@ResultToDict` read) and build the `{int id: ...}` dict
   after the cache.
-- **A whole row cached with no expiry has a version in its key**, and the change
-  that adds a column to its entity, or a migration rewriting its stored rows,
-  bumps it. Otherwise the previous release's records are served forever: a
-  reader of the new column raises `KeyError`, and a write that merges into the
-  stale record writes it back. Test it by serving a record under the previous
-  key (§6).
+- **A cache key never carries a version (operator, strict, §6).** No `_v2`, and
+  no key change when an entity gains a column or a migration rewrites cached
+  rows, even for a whole row cached with no expiry: the operator always flushes
+  the cache. Write no fallback or test for a record cached by an earlier release,
+  and don't raise it as a review finding.
 - Key template names every parameter the value depends on; templates are
   module-level constants (§6).
 - **Build a key from ids and short codes, never free text.** `@Cache` turns spaces
@@ -246,6 +245,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   flow, never a host's "find the row, then write to it" (§6.5). A caller that
   differs only in the recipient shares the extracted public step (the provider
   send) and resolves the recipient in its own Service, never from the client.
+- **A rule every write of a row must obey runs in the library's own write
+  method** (operator): its `update` refuses for every caller (400 / 409 /
+  422), never a host's service checking before it calls the write, which every
+  other caller skips (§6.3, "The other direction" in `AGENTS.md`).
 - **A decorator shipped for hosts** checks its parameter names and derived
   identifiers at decoration time; options after the first are keyword-only (§8).
 - **State transitions** (stateful entities) write a history row + an outbox row
