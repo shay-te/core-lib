@@ -27,7 +27,9 @@ One change (one ticket) adds exactly one migration file per lib, holding all of
 it (tables, columns, data backfills): numbered the default branch's head + 1 and
 dated the latest. A merge that brings another migration with that number means
 you renumber yours to the new head + 1 (filename, `revision`, `down_revision`,
-`.migration_ver`).
+`.migration_ver`). A database that already ran yours under the old number skips
+the other migration: tell the operator to undo your change there and set its
+version back to the shared revision before upgrading.
 
 ## A value an outside service also holds
 
