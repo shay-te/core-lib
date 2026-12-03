@@ -455,8 +455,10 @@ When you write presets for a host:
 
 - **Only the basics:** what the record needs to exist (name, type, its texts and choices). Never copy the settings of
   an existing record (visibility, editability, requirement flags, its colors), even when the data you were handed
-  carries them: whoever creates a record from the preset chooses them. A preset keeps a setting only when it cannot
-  work without it (a lock it enforces).
+  carries them: whoever creates a record from the preset chooses them, and changes them later as on any record, even
+  where the host locks the preset's choices (operator). Re-copying a changed preset over its records never replaces a
+  value chosen on one (operator): it fills only what is still at its default, and a setting stored per choice moves
+  with its choice, not its position. A preset keeps a setting only when it cannot work without it (a lock it enforces).
 - **Every choice gets a color, white `#ffffff` by default** (operator), where the record keeps a color per choice.
   Write six hex digits: a browser's color picker reads no shorter form.
 - **Every user-facing text is a translation key, each choice included**, translated in every locale file of every app
