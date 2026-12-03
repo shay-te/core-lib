@@ -30,7 +30,9 @@ the code first, and names where. What is not checked yet is said to be unchecked
 # A question gets an answer, not a change (operator rule)
 
 When the operator asks to check, explain or plan something, an agent reads and answers: it edits no file, a rules file
-included. It changes code only once the operator says which change to make.
+included. It changes code only once the operator says which change to make. While the operator is still sending material
+(screenshots, notes) and says to only take it in, an agent replies with a short acknowledgement: it analyzes nothing
+until told.
 
 ---
 
