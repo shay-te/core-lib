@@ -560,6 +560,11 @@ it (which status to answer, what to log). Example: pii-core-lib removes the stri
 in the same pass as its patterns) and never knows what they are; the admin backend passes the client's own first,
 middle and last name, and decides that the shared user card is where that runs.
 
+**A rule every write of a row must obey runs inside the library's own write method, never in a host's service before
+it (operator).** The library's Service `update` refuses (400 / 409 / 422) for every caller; a check one host runs
+before calling it is skipped by every other caller (§6.3). Example: objective_love's `OrganizationService.update`
+applies `organization_helpers.py`'s rules to the tenant owner's Settings, the LLM tools and the internal onboarding alike.
+
 **When a second host needs code the first host already wrote, move it into the shared library and point both at
 it — never a copy in the new host (operator).** The first host must keep working: its callers import the library,
 and a thin wrapper stays in that host only for what it alone adds, passed in through a neutral parameter. The same
@@ -580,6 +585,8 @@ The operator's basic rule, for every library and every host.
 
 - **Unsure of the approach, ask before writing code (operator).** Where the data comes from, which lib builds what, a
   write that changes who may do something: name the options and wait for the answer. Never start editing and ask after.
+  A repo with a sibling of its kind (a second admin app, another core-lib) takes the sibling's structure as it is:
+  what the sibling has no example of is asked for first, never invented.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
@@ -589,6 +596,10 @@ The operator's basic rule, for every library and every host.
   the database's error) and the host's existing error handling answers it (`@HandleException`). Add no pre-check,
   translation or message for it. A rule that protects the data (a lock, an ownership check, a validity rule the
   library owns, above) still raises on purpose.
+- **Build only on what the other side really serves (operator).** Before code calls another service's or library's
+  route, method or event, read the code that serves it and send exactly its path, names and values. Never write a call
+  for one that may exist later, never add a step the other side already takes itself, and remove what a merged change
+  added that nothing needs.
 - **A member of a family supports what its siblings support (operator).** A new or lagging one, and one that wraps
   another, takes the same option under the same name and default and passes it through, so a feature the caller has
   on its siblings works on it too. See how the siblings do it before adding it; never a second way.
@@ -1235,6 +1246,7 @@ Rules, each load-bearing:
 - **A unique key is `Index(NAME, 'col_a', 'col_b', unique=True)`, never `UniqueConstraint`** (`op.create_index(..., unique=True)` in the migration), as every entity in the older libs declares it. The database enforces both the same way, but an index changes with a plain drop and create on every database, while SQLite cannot alter a constraint without batch mode.
 - **Mixin choice decides the DataAccess base** (§5). `SoftDeleteMixin` gives `created_at`/`updated_at`/`deleted_at` (all Python-side `default=`, no `server_default`, forced to the end of the table via `_creation_order`). `SoftDeleteTokenMixin` adds ONLY `deleted_at_token` (Integer, default 0) — **an entity used with `CRUDSoftDeleteWithTokenDataAccess` needs BOTH mixins** (`class X(Base, SoftDeleteMixin, SoftDeleteTokenMixin)`), because the token delete stamps both `deleted_at` and `deleted_at_token`.
 - **Use the token mixin whenever the table carries a UNIQUE index over business columns.** The live-row marker is `deleted_at_token == 0`, so the unique index is declared over `(business_cols..., deleted_at_token)` — a soft-deleted row (token = deletion epoch) no longer collides with a re-created live row. **(divergence: the current convention’s `Workspace` has a unique `project_id` index with only `SoftDeleteMixin` — a delete-then-recreate on the same project collides with the dead row. Known latent gap; do not copy it into a new entity.)**
+- **The token is the deletion's epoch SECOND, so the same business key soft-deleted twice within one second collides with its own dead row** on the unique index. A save of a whole list therefore never deletes every row and inserts the list again: it adds the new keys, soft-deletes the ones left out and updates the kept ones in place.
 - **Every index, unique or not, gets a class-constant name** referenced from `__table_args__` AND from the migration — the name exists in exactly one place.
 - **No database schema of its own.** The tables sit in the host's default schema, beside the host's own — never `{'schema': ...}` in `__table_args__`. Every core-lib entity shares `Base.metadata`, so a host's `create_all` (`create_db: true`) would fail on a schema that does not exist yet, and the lib would need a `CREATE SCHEMA` hook, schema-wide grants and search-path caveats that no other lib has. Instead, prefix a table name with the library's name when the bare name could clash with a host's table (`foo_event`, never `event`; indexes `ix_foo_event_*`), and name the module and the class after the table (`foo_event.py`, `FooEvent`).
 - **Any column with a `server_default` MUST also carry the matching Python `default=`** (`default=0, server_default='0'`). With only `server_default`, a freshly inserted ORM row holds `None` for the column until re-fetched — which surfaces as `None` through `@ResultToDict` and as `DetachedInstanceError` under lazy refresh. This was a real bug that hand-written fake-DA tests hid and the real composed stack exposed.
@@ -1507,6 +1519,7 @@ Rules:
 - `@Cache(...)` outermost on cached reads so a cache hit skips `@ResultToDict` and the DA entirely; `@ResultToDict()` outermost on `create` so the 409 from `@DuplicateErrorHandler` propagates before dict conversion. Write methods carry `@Cache(..., invalidate=True)` — the decorator runs the function FIRST, then deletes the key (and does not delete if the function raises).
 - **Cache every read whose key bounds its result, and invalidate on every write the code makes (operator rule).** A by-id `get` and a per-tenant or per-parent list are cached; only a paged read or one keyed by an open-ended filter stays uncached. Every write the library makes clears every key it changes, for every tenant or parent the change reaches (a row listed under several tenants clears each one's list), through one invalidation method the writers share. Data changed outside the library (inserted or edited by hand in the database) is cleared by hand by the operator: that is never a reason to leave a read uncached, and never a reason to assume a write path exists.
 - **The cache is JSON (memcached, redis): a dict's int keys come back as strings.** A read that returns `{int id: ...}` caches the rows (`@Cache` over `@ResultToDict` on a private method) and builds the dict after the cache, or every lookup by int misses on a cache hit while the cold call works.
+- **A cache key never carries a version (operator, strict).** No `_v2`, and no key change when an entity gains a column or a migration rewrites cached rows, even for a whole row cached with no expiry: the operator always flushes the cache. Write no fallback or test for a record cached by an earlier release, and don't raise it as a review finding.
 - **A whole row cached with no expiry (`@Cache` without `expire` never expires) has a version in its key, and the change that adds a column to its entity, or a migration rewriting its stored rows, bumps it** (`get_organization_v5_{organization_id}`). Otherwise the deploy keeps serving the previous release's records: a reader of the new column raises `KeyError`, and a write that merges into the stale record writes it back over the migrated row. The regression test serves a record under the previous key and expects the new one (objective_love's `tests/test_organization.py`, `_serve_records_cached_without`).
 - A write that must also evict a key templated on DIFFERENT params uses the empty-body eviction-hook pattern: a private method decorated `@Cache(OTHER_KEY, handler_name=..., invalidate=True)` whose body is `pass`; the real write calls it with the params that fill the template (the current convention’s `_invalidate_project_mapping(project_id)` called by `delete`).
 - **Tenant-boundary discipline:** the external tenant key (`project_id`) is translated to the internal row key (`workspace_id`) in exactly one place — a `resolve_<x>_id(project_id)` (cached read that raises a domain `LookupError` subclass when absent) and/or an idempotent `ensure_<x>(project_id, ...)` get-or-create that recovers from a concurrent-create 409 by re-reading. Every other service method takes `project_id`, resolves it internally, and scopes ALL queries by the internal id — a cross-tenant call is a 0-rowcount/`None`/404, never a leak.
@@ -1718,7 +1731,7 @@ class ThingDueJob(Job):
   record it went to and its identifying value, and the report ends with every row not imported: its row as the
   spreadsheet shows it (the header is row 1, blank rows counted), the identifying value as the file writes it, and
   why, so the operator can fix it or send it to the client.
-- **A one-shot backfill is temporary code, marked for removal (operator):** every piece it adds (the service method, the paged read it needs, its wiring, the host's script and docker service, their tests) sits between `# @DEPRECATED@ remove on <date>` and `# @DEPRECATED ENDS@`, or opens a whole file with the first, so one grep deletes all of it once it has run on production. It runs again safely: a row already done is skipped, never redone.
+- **A one-shot backfill is temporary code, marked for removal (operator):** every piece it adds (the service method, the paged read it needs, its wiring, the host's script and its own one-time docker compose file, their tests) sits between `# @DEPRECATED@ remove on <date>` and `# @DEPRECATED ENDS@`, or opens a whole file with the first, so one grep deletes all of it once it has run on production. It runs again safely: a row already done is skipped, never redone.
 - **Test consequence:** a `startup` job queries its table the moment `start_core_lib()` runs — before any test created rows. The test helper must then pre-create tables on the FACTORY engine AND run `install()` before `start_core_lib()` (an older lib’s helper, §13.4). A lib with no startup jobs skips both.
 
 ## 10. SDK-backed backends (object storage etc.) — the `connections/` pattern
@@ -1822,6 +1835,7 @@ def downgrade():
 ```
 
 - Table names: `Entity.__tablename__`. Column names: `Entity.col.key` (works here — the mapping is fully configured by import time, unlike inside the entity's own class body, §4). Index/constraint names: `Entity.INDEX_*` constants. **The ONLY string literal permitted is the ForeignKey target** (`ForeignKey('workspace.id')`, with `ondelete='CASCADE'` where the entity declares it). Writing `'thing'` or `'workspace_id'` as a literal is exactly the "not paying attention to the smallest details" review rejection.
+- **An enum value is its member's `.value`, never a bare number (operator)**: a default, a `WHERE` or a backfill names `LicensePlan.UNA_START.value`. Only a number that is no member stays a named constant, such as a data migration's shift (`PLAN_SHIFT = 1`): read off the enum, it would also apply a later renumbering.
 - Type mapping: `IntEnum(X)` column → `sa.Integer`. `VARCHAR` keeps its exact length. `JSON` → `sa.JSON`, `Text` → `sa.Text`.
 - Mixin columns are SPELLED OUT per table, in this order after the business columns: `created_at` (`default=datetime.utcnow`), `updated_at` (`default=datetime.utcnow, onupdate=datetime.utcnow`), `deleted_at` (`default=None`), and for token entities `deleted_at_token` (`sa.Integer, default=0`).
 - Unique indexes over soft-deletable rows include the token column and take their name from the entity constant: `sa.Index(A.INDEX_DOCUMENT_USER, A.document_id.key, A.user_id.key, A.deleted_at_token.key, unique=True)`.
