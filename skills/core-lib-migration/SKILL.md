@@ -86,6 +86,10 @@ def downgrade():
 - **Reference the entity, not literals** — `Thing.__tablename__`,
   `Thing.id.key`, and the entity's `INDEX_*` class constants. The
   index name then exists in exactly one place (entity + migration agree).
+- **Every index and constraint name is at most 63 characters** — Postgres
+  refuses a longer one (`IdentifierError`), while SQLite takes it, so a SQLite
+  test misses it: also compile each table and index with
+  `postgresql.dialect()`. Shorten the column list inside the name.
 - **An enum value is `Member.value`, never a bare number (operator)** —
   `LicensePlan.UNA_START.value` in a default, a `WHERE` or a backfill. Only a
   number that is no member stays a named constant: a data migration's shift.
