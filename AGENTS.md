@@ -11,6 +11,14 @@
 
 ---
 
+# Read the rules before every task; no core-lib, stop (operator, strict)
+
+Before any task, whichever repo it changes, an agent reads the task repos' `AGENTS.md` files and the skills in
+`skills/`. When this `core-lib` repo is not in the task, it stops and asks the operator for it. What the operator
+teaches in a task is added to the `AGENTS.md` or skill that owns it.
+
+---
+
 # Agents write tests; the operator runs them (operator rule)
 
 An agent never runs a test suite, a mutation check, a linter, a server, or anything in the background or in
