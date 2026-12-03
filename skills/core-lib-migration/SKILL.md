@@ -85,6 +85,8 @@ def downgrade():
   `install()` / `uninstall()`.
 - **One migration while unreleased** — fold changes into `_1_create_db.py`.
 - `revision` / `down_revision` are stringified integers; update `.migration_ver`.
+- **A column nothing reads any more stays (operator)** — drop one only when the
+  operator asks for the drop.
 - Every `upgrade()` has a matching `downgrade()`.
 - Never commit `.coverage` or build artifacts alongside the migration.
 - **Test it on a SQLite FILE, never `:memory:`** — Alembic opens its own engine.
