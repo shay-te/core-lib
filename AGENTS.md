@@ -643,6 +643,8 @@ A `*-core-lib`'s `AGENTS.md` carries a **Helper map**: one line per function in 
 
 Before adding a DataAccess query or Service method, check whether an existing call already returns the data. Reading one column of a row the service already `get`s (cached) is `service.get(id)[Entity.column.key]` at the call site — not a new `get_<column>(id)` pair in the DataAccess and Service. A new function needs a reason the existing one cannot serve; "it reads only one field" is not one.
 
+**A host's HTTP API follows the same rule (operator):** data a screen shows goes in the answer of a call that screen already makes, not in a new GET beside it. It never widens who reads it: when another audience shares that call, the data is added only for the audience allowed to see it. The app-start call takes only what every user needs at start.
+
 ### Part of a row: the owning Service returns it, a caller never cuts rows down
 
 A service or host that fetches rows and keeps some keys (`{key: row[key] for key in WANTED_KEYS}`) cuts in the wrong
