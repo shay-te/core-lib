@@ -49,6 +49,10 @@ and default and passes it through. Read how the siblings do it first, and reuse
 that: never a second way, and nothing no sibling has without asking the operator
 first (AGENTS "Only what is needed").
 
+**No auto-save in a host's UI unless the operator asks for it (operator).** A
+settings form or edit drawer calls the save API only on its Save / Create
+button, creating and editing alike (AGENTS "Only what is needed").
+
 **A literal written in two places is one constant (operator).** A route rule
 several routes share is one constant that each route reads; a rule only one
 route uses stays a literal on that route (AGENTS "Constants live at the top of

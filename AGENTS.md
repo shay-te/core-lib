@@ -608,6 +608,9 @@ The operator's basic rule, for every library and every host.
 - **A name shown in two places reads one source (operator).** A message naming a form field calls the function the
   form takes its label from, never a second lookup (a stored definition's name or display label): the words differ by
   language, and a stored label can outlive the setting that chose it.
+- **No auto-save unless the operator asks for it (operator, every UI).** A settings form or edit drawer calls the
+  save API only when its Save / Create button is clicked, creating and editing alike; until then every change, a
+  dropdown pick included, stays in the form.
 
 ## Before writing a helper, check core-lib for it
 
