@@ -11,12 +11,29 @@
 
 ---
 
+# Read the rules before every task; no core-lib, stop (operator, strict)
+
+Before any task, whichever repo it changes, an agent reads the task repos' `AGENTS.md` files and the skills in
+`skills/`. When this `core-lib` repo is not in the task, it stops and asks the operator for it. What the operator
+teaches in a task is added to the `AGENTS.md` or skill that owns it.
+
+---
+
 # Agents write tests; the operator runs them (operator rule)
 
 An agent never runs a test suite, a mutation check, a linter, a server, or anything in the background or in
 Docker (`docker compose up`, `moto.server`): a process left running blocks the operator's machine. It writes and
 updates the tests, and its done summary says what was not run. Every "run" in this file and in `skills/` is the
 operator's step.
+
+---
+
+# Read the rules before any task; no core-lib checkout, no task (operator, strict)
+
+Before every task, in any repository, an agent reads that repository's `AGENTS.md`, this file and `skills/`. When
+the task has no `core-lib` checkout, it stops and asks the operator to pull it. What the operator teaches during a
+task is written into that repository's `AGENTS.md`, and into this file or the matching skill when it holds for every
+library.
 
 ---
 
@@ -467,8 +484,10 @@ When you write presets for a host:
 
 - **Only the basics:** what the record needs to exist (name, type, its texts and choices). Never copy the settings of
   an existing record (visibility, editability, requirement flags, its colors), even when the data you were handed
-  carries them: whoever creates a record from the preset chooses them. A preset keeps a setting only when it cannot
-  work without it (a lock it enforces).
+  carries them: whoever creates a record from the preset chooses them, and changes them later as on any record, even
+  where the host locks the preset's choices (operator). Re-copying a changed preset over its records never replaces a
+  value chosen on one (operator): it fills only what is still at its default, and a setting stored per choice moves
+  with its choice, not its position. A preset keeps a setting only when it cannot work without it (a lock it enforces).
 - **Every choice gets a color, white `#ffffff` by default** (operator), where the record keeps a color per choice.
   Write six hex digits: a browser's color picker reads no shorter form.
 - **Every user-facing text is a translation key, each choice included**, translated in every locale file of every app
@@ -585,6 +604,7 @@ The operator's basic rule, for every library and every host.
 
 - **Unsure of the approach, ask before writing code (operator).** Where the data comes from, which lib builds what, a
   write that changes who may do something: name the options and wait for the answer. Never start editing and ask after.
+  A repository or code the task needs and the workspace lacks stops the task: say which and wait for it, never guess it.
   A repo with a sibling of its kind (a second admin app, another core-lib) takes the sibling's structure as it is:
   what the sibling has no example of is asked for first, never invented.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
@@ -1520,6 +1540,7 @@ Rules:
 
 - `@Cache(...)` outermost on cached reads so a cache hit skips `@ResultToDict` and the DA entirely; `@ResultToDict()` outermost on `create` so the 409 from `@DuplicateErrorHandler` propagates before dict conversion. Write methods carry `@Cache(..., invalidate=True)` — the decorator runs the function FIRST, then deletes the key (and does not delete if the function raises).
 - **Cache every read whose key bounds its result, and invalidate on every write the code makes (operator rule).** A by-id `get` and a per-tenant or per-parent list are cached; only a paged read or one keyed by an open-ended filter stays uncached. Every write the library makes clears every key it changes, for every tenant or parent the change reaches (a row listed under several tenants clears each one's list), through one invalidation method the writers share. Data changed outside the library (inserted or edited by hand in the database) is cleared by hand by the operator: that is never a reason to leave a read uncached, and never a reason to assume a write path exists.
+- **How many is its own cached count, never the length of a fetched list (operator).** A screen that shows only a number (a tab not opened yet) gets a `count`: one `.count()` in the DataAccess over the list's private query builder, cached under its own key by the parent id and cleared by every write that clears the list. The host's record route sends the numbers; each list is loaded when its screen opens.
 - **The cache is JSON (memcached, redis): a dict's int keys come back as strings.** A read that returns `{int id: ...}` caches the rows (`@Cache` over `@ResultToDict` on a private method) and builds the dict after the cache, or every lookup by int misses on a cache hit while the cold call works.
 - **A cache key never carries a version (operator, strict).** No `_v2`, and no key change when an entity gains a column or a migration rewrites cached rows, even for a whole row cached with no expiry: the operator always flushes the cache. Write no fallback or test for a record cached by an earlier release, and don't raise it as a review finding.
 - **A whole row cached with no expiry (`@Cache` without `expire` never expires) has a version in its key, and the change that adds a column to its entity, or a migration rewriting its stored rows, bumps it** (`get_organization_v5_{organization_id}`). Otherwise the deploy keeps serving the previous release's records: a reader of the new column raises `KeyError`, and a write that merges into the stale record writes it back over the migrated row. The regression test serves a record under the previous key and expects the new one (objective_love's `tests/test_organization.py`, `_serve_records_cached_without`).
