@@ -238,6 +238,8 @@ That is the whole class — no `create`, no guards, domain queries only.
   .count()`), each one statement, so the page and its total never filter
   differently. The builder orders by the list's order and then a unique column
   (the id), or a page boundary inside a tie can repeat or skip a row (§5).
+- **A count shown without its list is a `count` query over the list's builder**
+  (operator), never the list fetched to be measured (§6).
 - **A DB DataAccess is only ever called BY a Service** — never from a host app,
   a test, or another lib (§5).
 
