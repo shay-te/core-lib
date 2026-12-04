@@ -611,6 +611,9 @@ The operator's basic rule, for every library and every host.
 - **No auto-save unless the operator asks for it (operator, every UI).** A settings form or edit drawer calls the
   save API only when its Save / Create button is clicked, creating and editing alike; until then every change, a
   dropdown pick included, stays in the form.
+- **Visitor text says what happens next, never how the system treats them (operator, every UI).** No "if <email> has
+  a profile with <organization>, …" on a confirmation, and no note under an input about what it does not do ("it does
+  not sign you in").
 
 ## Before writing a helper, check core-lib for it
 

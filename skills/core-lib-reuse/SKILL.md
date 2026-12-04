@@ -53,6 +53,10 @@ first (AGENTS "Only what is needed").
 settings form or edit drawer calls the save API only on its Save / Create
 button, creating and editing alike (AGENTS "Only what is needed").
 
+**Visitor text in a host's UI says what happens next (operator).** Never how the
+system treats the visitor: no profile condition on a confirmation, no note under
+an input about what it does not do (AGENTS "Only what is needed").
+
 **A literal written in two places is one constant (operator).** A route rule
 several routes share is one constant that each route reads; a rule only one
 route uses stays a literal on that route (AGENTS "Constants live at the top of
