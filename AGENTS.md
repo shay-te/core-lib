@@ -1861,6 +1861,7 @@ def downgrade():
 - Mixin columns are SPELLED OUT per table, in this order after the business columns: `created_at` (`default=datetime.utcnow`), `updated_at` (`default=datetime.utcnow, onupdate=datetime.utcnow`), `deleted_at` (`default=None`), and for token entities `deleted_at_token` (`sa.Integer, default=0`).
 - Unique indexes over soft-deletable rows include the token column and take their name from the entity constant: `sa.Index(A.INDEX_DOCUMENT_USER, A.document_id.key, A.user_id.key, A.deleted_at_token.key, unique=True)`.
 - `downgrade()` drops tables in REVERSE dependency order (children first).
+- **A column nothing reads any more stays (operator).** The code stops using it; a migration drops a column only when the operator asks for the drop.
 - Create parent tables before children within `upgrade()` (FK targets must exist).
 - **Before committing, verify the migration produces a schema IDENTICAL to `Base.metadata.create_all`** — run both against fresh sqlite databases and diff the reflected schema (tables, columns, types, nullability, defaults, indexes, uniques). Any drift means the migration (or the entity) is wrong.
 - Nothing else goes in the migrations folder. No invented helper modules, no config, no README beyond what siblings have.

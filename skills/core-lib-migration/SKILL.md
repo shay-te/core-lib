@@ -95,6 +95,8 @@ def downgrade():
   `install()` / `uninstall()`.
 - **One migration while unreleased** — fold changes into `_1_create_db.py`.
 - `revision` / `down_revision` are stringified integers; update `.migration_ver`.
+- **A column nothing reads any more stays (operator)** — drop one only when the
+  operator asks for the drop.
 - Every `upgrade()` has a matching `downgrade()`.
 - **A data rewrite handles only the data that exists when it runs (operator).** It runs before the release that
   needs it, so no branch or guard for values that release introduces (a part no stored row can hold yet).
