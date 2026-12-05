@@ -98,8 +98,6 @@ def downgrade():
 - Every `upgrade()` has a matching `downgrade()`.
 - **A data rewrite handles only the data that exists when it runs (operator).** It runs before the release that
   needs it, so no branch or guard for values that release introduces (a part no stored row can hold yet).
-- **Asked to check migration versions** (duplicates, a broken chain, new versions), report the checked branch only;
-  open branches only when asked (operator).
 - Never commit `.coverage` or build artifacts alongside the migration.
 - **Test it on a SQLite FILE, never `:memory:`** — Alembic opens its own engine.
   `build_url` strips a leading `/`, so pass `os.path.relpath(path)`; compare the
