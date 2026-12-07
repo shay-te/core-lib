@@ -105,9 +105,14 @@ def downgrade():
 - **A data rewrite handles only the data that exists when it runs (operator).** It runs before the release that
   needs it, so no branch or guard for values that release introduces (a part no stored row can hold yet).
 - Never commit `.coverage` or build artifacts alongside the migration.
+- **Written for Postgres only (operator)** — the only production database: plain
+  `op.alter_column` / `op.drop_column` / `op.add_column`, never
+  `op.batch_alter_table` or anything else only SQLite needs.
 - **Test it on a SQLite FILE, never `:memory:`** — Alembic opens its own engine.
   `build_url` strips a leading `/`, so pass `os.path.relpath(path)`; compare the
-  migrated schema with `create_all` on a second file.
+  migrated schema with `create_all` on a second file. Once a migration alters a
+  column (SQLite can't without batch mode), the test runs on the Postgres
+  container instead, env-guarded through `run_tests.sh` (§13.5).
 - **`MANIFEST.in` ships the migration templates** —
   `recursive-include foo_core_lib/data_layers/data/db/migrations *.mako .migration_ver`,
   or an installed wheel cannot run `install()` (§14).

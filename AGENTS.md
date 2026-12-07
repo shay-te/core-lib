@@ -1871,7 +1871,8 @@ def downgrade():
 - `downgrade()` drops tables in REVERSE dependency order (children first).
 - **A column nothing reads any more stays (operator).** The code stops using it; a migration drops a column only when the operator asks for the drop.
 - Create parent tables before children within `upgrade()` (FK targets must exist).
-- **Before committing, verify the migration produces a schema IDENTICAL to `Base.metadata.create_all`** — run both against fresh sqlite databases and diff the reflected schema (tables, columns, types, nullability, defaults, indexes, uniques). Any drift means the migration (or the entity) is wrong.
+- **A migration is written for Postgres, the only production database (operator).** Plain `op.alter_column` / `op.drop_column` / `op.add_column`, never `op.batch_alter_table` or any other step only SQLite needs; a migration SQLite cannot run is tested on Postgres (§13.5).
+- **Before committing, verify the migration produces a schema IDENTICAL to `Base.metadata.create_all`** — run both against fresh databases and diff the reflected schema (tables, columns, types, nullability, defaults, indexes, uniques). Any drift means the migration (or the entity) is wrong.
 - Nothing else goes in the migrations folder. No invented helper modules, no config, no README beyond what siblings have.
 
 ## 12. Framework contracts you must know (these bite; verified against core-lib source)
@@ -2041,7 +2042,7 @@ def sync_create_start_core_lib() -> FooCoreLib:
 - Suite hygiene facts: the hydra `version_base` UserWarning at bootstrap is expected noise; run with `PYTHONPATH="../core-lib;." python -P -m unittest discover -s tests -p "test_*.py"` (`;` on native-Windows Python, `:` on POSIX — sibling repos on the path as needed, e.g. library adds `../a newer lib-core-lib`). **`-P` is required**: without it the working directory's (or core-lib's) `tests` package shadows the lib's own and every module fails to import.
 - **No secret is committed, not even a test one.** A secret the lib needs (an encryption key) is `${oc.env:FOO_…}` with no default in the packaged yaml; `load_config` generates a fresh one into `os.environ` before `compose()`, and the test yaml carries no key.
 - **Prove the suites hit a real database**: one file reaches the shared engine (`CoreLib.connection_factory_registry.get_or_reg(config.core_lib.data.sqlalchemy).engine` — the one sanctioned look past the services) and asserts dialect `sqlite`, every table present, a service write visible as a row, and a NOT NULL violation raising `IntegrityError`.
-- **Migration test**: `install()` against a SQLite FILE in a temp dir (Alembic opens its own engine, so `:memory:` migrates a throwaway database; `relpath`, §12) and compare the inspected tables, columns, indexes and constraints with `Base.metadata.create_all` on a second file.
+- **Migration test**: `install()` against a SQLite FILE in a temp dir (Alembic opens its own engine, so `:memory:` migrates a throwaway database; `relpath`, §12) and compare the inspected tables, columns, indexes and constraints with `Base.metadata.create_all` on a second file. Once a migration alters a column, which SQLite cannot without batch mode (never written, §11), the test runs on the Postgres of §13.2 instead, env-guarded and through `run_tests.sh`: drop the lib's tables and its alembic version table, `install()`, inspect, `uninstall()`, `create_all`, compare, drop again (calendar-core-lib's `test_migration_matches_entities.py`).
 
 ## 14. Packaging / repo hygiene
 
