@@ -129,6 +129,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   list), through one invalidation method its writers share. Data changed by hand
   in the database is cleared by hand by the operator: never a reason to leave a
   read uncached, and never assume a write path exists for it.
+- **How many is its own cached count, never `len()` of a fetched list
+  (operator).** A screen that shows only a number (a tab not opened yet) calls a
+  `count` method, cached by the parent id under its own key, which the list's
+  invalidation method clears too; the list is loaded when its screen opens (§6).
 - **The cache is JSON: a dict's int keys come back as strings.** Cache the rows
   (a private `@Cache` + `@ResultToDict` read) and build the `{int id: ...}` dict
   after the cache.

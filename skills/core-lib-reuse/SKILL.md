@@ -29,6 +29,8 @@ survives JSON serialization — and the difference surfaces at a host, not here.
 ## The rule
 
 **Grep before you write. If `core_lib` does 80% of it, call it and add the 20%.**
+If the code you need to read lives in a repository the workspace lacks, stop and
+ask the operator for it; never guess it (operator).
 
 ```python
 encoded = result_to_dict(value)          # core-lib's job
