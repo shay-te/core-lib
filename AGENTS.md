@@ -610,6 +610,9 @@ The operator's basic rule, for every library and every host.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
+- **One route serves one record or many: a list, and one record is a list of one (operator).** A call that can act on
+  several records takes their ids as a list (`user_ids`), and the service runs the per-record rule for each. Never a
+  second, bulk route or method beside the single one.
 - **No wrapper around one call.** Write it at the call site: `Thing.Kind(kind)`, never a `to_kind` / `is_x_allowed` /
   `assert_x` function around a single line, and no reason or key constant only such a wrapper needs.
 - **Wrong input fails; don't handle every small thing.** A bad value raises where it is used (the enum's `ValueError`,
