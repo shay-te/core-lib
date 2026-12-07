@@ -29,6 +29,13 @@ dated the latest. A merge that brings another migration with that number means
 you renumber yours to the new head + 1 (filename, `revision`, `down_revision`,
 `.migration_ver`).
 
+## A value an outside service also holds
+
+A migration reaches only the database. When the value it rewrites also lives
+outside it (a payment provider's copy), ship a one-shot job beside it: the host's
+script and its own one-time docker compose file, run once after the migration,
+every piece opening with `# @DEPRECATED@ remove on <date>` (AGENTS.md §9).
+
 ## Naming
 
 - File: `<YYYY-MM-DD>_<N>_<reason_slug>.py` — e.g. `2026-06-21_1_create_db.py`.
@@ -79,13 +86,20 @@ def downgrade():
 - **Reference the entity, not literals** — `Thing.__tablename__`,
   `Thing.id.key`, and the entity's `INDEX_*` class constants. The
   index name then exists in exactly one place (entity + migration agree).
+- **An enum value is `Member.value`, never a bare number (operator)** —
+  `LicensePlan.UNA_START.value` in a default, a `WHERE` or a backfill. Only a
+  number that is no member stays a named constant: a data migration's shift.
 - A unique key is `op.create_index(Thing.INDEX_X, Thing.__tablename__, [...],
   unique=True)`, never `sa.UniqueConstraint` (see `core-lib-entity`).
 - **No `alembic.ini`; no `alembic -c` CLI invocation** — go through the lib's
   `install()` / `uninstall()`.
 - **One migration while unreleased** — fold changes into `_1_create_db.py`.
 - `revision` / `down_revision` are stringified integers; update `.migration_ver`.
+- **A column nothing reads any more stays (operator)** — drop one only when the
+  operator asks for the drop.
 - Every `upgrade()` has a matching `downgrade()`.
+- **A data rewrite handles only the data that exists when it runs (operator).** It runs before the release that
+  needs it, so no branch or guard for values that release introduces (a part no stored row can hold yet).
 - Never commit `.coverage` or build artifacts alongside the migration.
 - **Test it on a SQLite FILE, never `:memory:`** — Alembic opens its own engine.
   `build_url` strips a leading `/`, so pass `os.path.relpath(path)`; compare the
