@@ -4,6 +4,7 @@ from typing import Callable, Optional, Sequence, TypeVar
 
 from pytimeparse import parse
 
+from core_lib.helpers.constants import JOB_STARTUP_DELAYS
 from core_lib.helpers.validation import is_int, is_email, is_url, parse_comma_separated_list
 
 
@@ -202,7 +203,7 @@ def prompt_email(title: str, default: Optional[str] = None) -> str:
     is_asking = True
     while is_asking:
         raw = _prompt(_format(title, default))
-        value = raw if raw else (default or '')
+        value = _coalesce_prompt_value(raw, default)
         is_asking = not is_email(value)
     return value
 
@@ -230,7 +231,7 @@ def prompt_timeframe(title: str, default: Optional[str] = None, allow_empty: boo
     while is_asking:
         raw = _prompt(_format(title, default))
         value = _coalesce_prompt_value(raw, default)
-        if value in ('boot', 'startup'):
+        if value in JOB_STARTUP_DELAYS:
             answer = '0s'
             is_asking = False
         elif allow_empty and not value:
