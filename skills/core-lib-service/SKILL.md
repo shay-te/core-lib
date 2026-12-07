@@ -253,8 +253,9 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   method** (operator): its `update` refuses for every caller (400 / 409 /
   422), never a host's service checking before it calls the write, which every
   other caller skips (§6.3, "The other direction" in `AGENTS.md`).
-- **A decorator shipped for hosts** checks its parameter names and derived
-  identifiers at decoration time; options after the first are keyword-only (§8).
+- **A decorator shipped for hosts** gets its checks of parameter names and derived
+  identifiers from the function it wraps, never from a copy in the decorator;
+  options after the first are keyword-only (§8).
 - **State transitions** (stateful entities) write a history row + an outbox row
   in addition to firing the observer event; pass raw enum/datetime values to
   history `create` (§A4).
