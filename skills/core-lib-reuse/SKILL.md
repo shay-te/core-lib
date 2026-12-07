@@ -59,6 +59,10 @@ button, creating and editing alike (AGENTS "Only what is needed").
 system treats the visitor: no profile condition on a confirmation, no note under
 an input about what it does not do (AGENTS "Only what is needed").
 
+**One route serves one record or many (operator).** A call that can act on
+several records takes their ids as a list, and one record is a list of one:
+never a second, bulk route or method beside the single one.
+
 **A literal written in two places is one constant (operator).** A route rule
 several routes share is one constant that each route reads; a rule only one
 route uses stays a literal on that route (AGENTS "Constants live at the top of
