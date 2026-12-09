@@ -51,6 +51,14 @@ and default and passes it through. Read how the siblings do it first, and reuse
 that: never a second way, and nothing no sibling has without asking the operator
 first (AGENTS "Only what is needed").
 
+**No auto-save in a host's UI unless the operator asks for it (operator).** A
+settings form or edit drawer calls the save API only on its Save / Create
+button, creating and editing alike (AGENTS "Only what is needed").
+
+**Visitor text in a host's UI says what happens next (operator).** Never how the
+system treats the visitor: no profile condition on a confirmation, no note under
+an input about what it does not do (AGENTS "Only what is needed").
+
 **One route serves one record or many (operator).** A call that can act on
 several records takes their ids as a list, and one record is a list of one:
 never a second, bulk route or method beside the single one.
