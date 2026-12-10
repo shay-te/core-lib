@@ -1,6 +1,10 @@
 import enum
 
 
+# job `initial_delay` words meaning: run as soon as the core lib starts (scheduled as '0s')
+JOB_STARTUP_DELAYS = ('boot', 'startup')
+
+
 class MediaType(enum.Enum):
     MEDIA_TYPE_WILDCARD = '*'
     WILDCARD = '*/*'

@@ -8,6 +8,7 @@ from core_lib.connection.transaction_scope_registry import TransactionScopeRegis
 from core_lib.core_lib_listener import CoreLibListener
 from core_lib.error_handling.core_lib_init_exception import CoreLibInitException
 from core_lib.helpers.config_instances import instantiate_config_group_generator_dict
+from core_lib.helpers.constants import JOB_STARTUP_DELAYS
 from core_lib.jobs.job import Job
 from core_lib.jobs.job_scheduler import JobScheduler
 from core_lib.middleware.middleware_chain import MiddlewareChain
@@ -42,7 +43,7 @@ class CoreLib(object):
             if not initial_delay:
                 raise ValueError(f'job invalid initial_delay config `{job_config.initial_delay}`')
 
-            if initial_delay in ['boot', 'startup']:
+            if initial_delay in JOB_STARTUP_DELAYS:
                 initial_delay = '0s'
 
             if job_name in job_to_data_handler:

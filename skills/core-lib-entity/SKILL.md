@@ -277,6 +277,11 @@ The mixin choice decides the DataAccess base (§5).
   a query, a payload, a `frozenset` of names, a tuple, a module constant, a
   comparison. A stale literal in a filter set fails silently — the name stops
   matching and the column stops being excluded (§4.3).
+- **A column like the existing ones takes their name pattern (operator).** Before
+  naming a column, look at the table's columns of the same kind and follow them:
+  the id of what created a row is `created_by_<what created it>_id`, like
+  `created_by_form_id`, so a booked type is `created_by_booking_session_type_id`,
+  never `calendar_booking_id`. The name says what the value is.
 - **A class's constants open its body** — `__tablename__`, the `INDEX_*` names,
   then the nested enum, before the first column, as the template shows; a module
   constant goes right after the imports ("Constants live at the top of the

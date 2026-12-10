@@ -51,6 +51,14 @@ and default and passes it through. Read how the siblings do it first, and reuse
 that: never a second way, and nothing no sibling has without asking the operator
 first (AGENTS "Only what is needed").
 
+**No auto-save in a host's UI unless the operator asks for it (operator).** A
+settings form or edit drawer calls the save API only on its Save / Create
+button, creating and editing alike (AGENTS "Only what is needed").
+
+**Visitor text in a host's UI says what happens next (operator).** Never how the
+system treats the visitor: no profile condition on a confirmation, no note under
+an input about what it does not do (AGENTS "Only what is needed").
+
 **One route serves one record or many (operator).** A call that can act on
 several records takes their ids as a list, and one record is a list of one:
 never a second, bulk route or method beside the single one.
@@ -112,15 +120,15 @@ A helper that checks a stored value normalises it first (trim, lower-case) and p
 Verified by inventory, so you can stop looking:
 
 - **No decoder.** `result_to_dict` is encode-only — there is no `dict_to_entity`.
-- **No get-or-none.** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). If a service must return `None` for an absent row, it swallows the DataAccess's 404 itself. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
+- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller that expects an absent row catches the 404 inline, where it is expected, so the code shows which status it suppresses; never a `find_*` / `row_or_none` helper that hides it. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
   ```python
-  def row_or_none(get, row_id):
-      try:
-          return get(row_id)
-      except StatusCodeException as missing:
-          if missing.status_code != HTTPStatus.NOT_FOUND:
-              raise
-          return None
+  try:
+      user = user_service.get_by_email(email)
+  except StatusCodeException as error:
+      # No user of this email yet: create one. Any other error is a real one.
+      if error.status_code != HTTPStatus.NOT_FOUND:
+          raise
+      user = user_service.create(email)
   ```
 - **No argument-guard helper.** `core_lib.helpers.validation` is `is_*`/`parse_*` only; `StatusCodeAssert` maps `AssertionError`, it does not check arguments. A lib-local `require(**kwargs)` raising `ValueError` is right (§6 convention).
 - **No encryption helper.** A thin wrapper over `cryptography.fernet.Fernet` (encrypt/decrypt a JSON dict, `ttl=` on decrypt for short-lived tokens) is right — a few lines. Fernet validates the key itself, and its `InvalidToken` needs no wrapper class.
