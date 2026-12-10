@@ -137,6 +137,9 @@ to get it.
 | `CRUDSoftDeleteDataAccess` | soft | `SoftDeleteMixin` | `get()` filters `deleted_at IS NULL`; `delete()` sets it |
 | `CRUDSoftDeleteWithTokenDataAccess` | soft | both mixins | same + indexed `deleted_at_token` lookup |
 
+The token is the deletion's epoch second: a key soft-deleted twice in one second collides on its unique index. A
+list save adds the new keys, soft-deletes the left-out ones and updates the kept ones; never delete all, then insert.
+
 Constructor for all CRUD variants:
 `__init__(self, db_entity, db: SqlAlchemyConnectionFactory, rule_validator: RuleValidator = None)`.
 
@@ -235,6 +238,8 @@ That is the whole class — no `create`, no guards, domain queries only.
   .count()`), each one statement, so the page and its total never filter
   differently. The builder orders by the list's order and then a unique column
   (the id), or a page boundary inside a tie can repeat or skip a row (§5).
+- **A count shown without its list is a `count` query over the list's builder**
+  (operator), never the list fetched to be measured (§6).
 - **A DB DataAccess is only ever called BY a Service** — never from a host app,
   a test, or another lib (§5).
 
