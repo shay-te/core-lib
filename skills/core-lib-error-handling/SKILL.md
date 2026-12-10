@@ -141,9 +141,10 @@ that value. Assert the base's `STATUS_CODE` is an `HTTPStatus` too. Adding
 `error_handling/some_new_error.py` without its own status now fails the build
 whether or not a service raises it yet.
 
-## Interaction with `row_or_none`
+## Suppressing a 404
 
-If a service swallows the DataAccess's 404 to return `None`, it must catch
+A caller that expects an absent row catches the DataAccess's 404 inline, where
+it is expected (never in a get-or-none helper that hides it), and it must catch
 **only** 404. Once your errors are `StatusCodeException` subclasses too, a bare
 `except StatusCodeException:` also swallows your 409 — turning "these versions
 cannot be compared" into a silent "not found". See `core-lib-reuse`.
