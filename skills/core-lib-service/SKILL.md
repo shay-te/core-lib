@@ -145,15 +145,18 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   list), through one invalidation method its writers share. Data changed by hand
   in the database is cleared by hand by the operator: never a reason to leave a
   read uncached, and never assume a write path exists for it.
+- **How many is its own cached count, never `len()` of a fetched list
+  (operator).** A screen that shows only a number (a tab not opened yet) calls a
+  `count` method, cached by the parent id under its own key, which the list's
+  invalidation method clears too; the list is loaded when its screen opens (§6).
 - **The cache is JSON: a dict's int keys come back as strings.** Cache the rows
   (a private `@Cache` + `@ResultToDict` read) and build the `{int id: ...}` dict
   after the cache.
-- **A whole row cached with no expiry has a version in its key**, and the change
-  that adds a column to its entity, or a migration rewriting its stored rows,
-  bumps it. Otherwise the previous release's records are served forever: a
-  reader of the new column raises `KeyError`, and a write that merges into the
-  stale record writes it back. Test it by serving a record under the previous
-  key (§6).
+- **A cache key never carries a version (operator, strict, §6).** No `_v2`, and
+  no key change when an entity gains a column or a migration rewrites cached
+  rows, even for a whole row cached with no expiry: the operator always flushes
+  the cache. Write no fallback or test for a record cached by an earlier release,
+  and don't raise it as a review finding.
 - Key template names every parameter the value depends on; templates are
   module-level constants (§6).
 - **Build a key from ids and short codes, never free text.** `@Cache` turns spaces
@@ -193,6 +196,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 - **Minimum surface** — every public method has a caller in this change; one
   the plan lists for a LATER step is written in that step. No "may happen"
   branches (§0).
+- **A feature switched off "for now" keeps its code** (operator) — it is turned
+  off in one place (a named constant its callers read, or its call commented out
+  under a line saying it is off for now), never deleted: deleting is for a design
+  change ("Writing core-lib code" in `AGENTS.md`).
 - **A method taking a row id also takes the tenant key** (`project_id`) and
   treats another tenant's row as absent (§6).
 - **Tuning values are module constants, not config**, until a host asks (§6).
@@ -227,6 +234,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   sent from code (operator).
 - **A delete that records what it removed** (history, an event) reads the row through
   the cached `get` before the delete, under `@Cache(..., invalidate=True)` (§6).
+- **A cleanup deletes only what is still open** (operator): when what some rows
+  stood on ends, delete the pending ones; a decided row stays, as the user's own
+  delete refuses it. An automatic path never removes more than the manual one may
+  (§6).
 - **Several writes that must land together, or a guard checked before a
   write** (a set-once field, "not answered yet"), are ONE `@Transaction()`
   (`core_lib.connection.transaction_decorator`) on the Service method.
@@ -238,6 +249,11 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   calls both pass the check. A Service never touches a session (operator): it never
   opens, takes or passes one, and calls only DataAccess methods. A worker thread is not part
   of the transaction, and nothing is atomic across connections (§6, §12).
+- **One row per item of a list** (create a row for each id): check every item
+  first, so one failing check writes nothing; catch per item only the statuses
+  that refuse that row alone (409, 423), report them in the result, and write
+  the rest. No `@Transaction()` around the loop: a caught `IntegrityError`
+  leaves the transaction failed for every item after it (§6).
 - **A date anchoring a deadline or retention, never correctable later**, is
   refused in the future and before the date it follows (§6).
 - **A list shown beside a create that routes by its inputs** takes the same
@@ -248,6 +264,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   flow, never a host's "find the row, then write to it" (§6.5). A caller that
   differs only in the recipient shares the extracted public step (the provider
   send) and resolves the recipient in its own Service, never from the client.
+- **A rule every write of a row must obey runs in the library's own write
+  method** (operator): its `update` refuses for every caller (400 / 409 /
+  422), never a host's service checking before it calls the write, which every
+  other caller skips (§6.3, "The other direction" in `AGENTS.md`).
 - **A decorator shipped for hosts** checks its parameter names and derived
   identifiers at decoration time; options after the first are keyword-only (§8).
 - **State transitions** (stateful entities) write a history row + an outbox row

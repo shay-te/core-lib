@@ -29,6 +29,8 @@ survives JSON serialization — and the difference surfaces at a host, not here.
 ## The rule
 
 **Grep before you write. If `core_lib` does 80% of it, call it and add the 20%.**
+If the code you need to read lives in a repository the workspace lacks, stop and
+ask the operator for it; never guess it (operator).
 
 ```python
 encoded = result_to_dict(value)          # core-lib's job
@@ -46,7 +48,31 @@ both sides import it. Never a copy on each side.
 **A member of a family supports what its siblings support (operator).** A new or
 lagging one, and one that wraps another, takes the same option under the same name
 and default and passes it through. Read how the siblings do it first, and reuse
-that: never a second way (AGENTS "Only what is needed").
+that: never a second way, and nothing no sibling has without asking the operator
+first (AGENTS "Only what is needed").
+
+**No auto-save in a host's UI unless the operator asks for it (operator).** A
+settings form or edit drawer calls the save API only on its Save / Create
+button, creating and editing alike (AGENTS "Only what is needed").
+
+**Visitor text in a host's UI says what happens next (operator).** Never how the
+system treats the visitor: no profile condition on a confirmation, no note under
+an input about what it does not do (AGENTS "Only what is needed").
+
+**One route serves one record or many (operator).** A call that can act on
+several records takes their ids as a list, and one record is a list of one:
+never a second, bulk route or method beside the single one.
+
+**A literal written in two places is one constant (operator).** A route rule
+several routes share is one constant that each route reads; a rule only one
+route uses stays a literal on that route (AGENTS "Constants live at the top of
+the file").
+
+**A name shown in two places reads one source (operator).** A message naming a
+form field calls the function the form takes its label from, never a second
+lookup (a stored definition's name or display label): the words differ by
+language, and a stored label can outlive the setting that chose it (AGENTS
+"Only what is needed").
 
 ## Inventory — what `core_lib` already provides
 
@@ -94,15 +120,15 @@ A helper that checks a stored value normalises it first (trim, lower-case) and p
 Verified by inventory, so you can stop looking:
 
 - **No decoder.** `result_to_dict` is encode-only — there is no `dict_to_entity`.
-- **No get-or-none.** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). If a service must return `None` for an absent row, it swallows the DataAccess's 404 itself. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
+- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller that expects an absent row catches the 404 inline, where it is expected, so the code shows which status it suppresses; never a `find_*` / `row_or_none` helper that hides it. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
   ```python
-  def row_or_none(get, row_id):
-      try:
-          return get(row_id)
-      except StatusCodeException as missing:
-          if missing.status_code != HTTPStatus.NOT_FOUND:
-              raise
-          return None
+  try:
+      user = user_service.get_by_email(email)
+  except StatusCodeException as error:
+      # No user of this email yet: create one. Any other error is a real one.
+      if error.status_code != HTTPStatus.NOT_FOUND:
+          raise
+      user = user_service.create(email)
   ```
 - **No argument-guard helper.** `core_lib.helpers.validation` is `is_*`/`parse_*` only; `StatusCodeAssert` maps `AssertionError`, it does not check arguments. A lib-local `require(**kwargs)` raising `ValueError` is right (§6 convention).
 - **No encryption helper.** A thin wrapper over `cryptography.fernet.Fernet` (encrypt/decrypt a JSON dict, `ttl=` on decrypt for short-lived tokens) is right — a few lines. Fernet validates the key itself, and its `InvalidToken` needs no wrapper class.
@@ -120,10 +146,14 @@ those go in that library or that product.
 A helper about the data a `*-core-lib` stores — a value's shape, its validity, its encoding — belongs in that
 library, public, even if one host is its only caller today. Ask: **would a second host storing the same thing need
 it?** If yes, write it in the library; the host calls it and keeps only its own policy (the status it answers, what
-it logs). What the host owns (option lists, key names, thresholds) comes in as a parameter. Written in the host,
+it logs). A rule every write of the row must obey runs inside the library's own write method, never in the host's
+service before it (operator; core-lib-service skill). What the host owns (option lists, key names, thresholds) comes in as a parameter. Written in the host,
 the next product re-implements it and the copies drift (AGENTS "The other direction: the library owns the rules
 about its own data"). Example: matching given strings in text is pii-core-lib's (`scrub(strings_to_scrub=)`, named for what
 it does, never for what the host passes); which strings (the client's own names) and on which screen is the host's.
+
+Already written in one host and now needed by a second? Move it into the library and point both at it, never a
+copy; the first host keeps working, with a thin wrapper only for what it alone adds (same AGENTS section).
 
 ## A new helper goes where every caller can reach it (operator)
 
