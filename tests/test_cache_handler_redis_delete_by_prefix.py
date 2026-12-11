@@ -11,7 +11,6 @@ REDIS_URL = os.environ.get('CORE_LIB_TEST_REDIS_URL')
 FAMILY_PREFIX = 'acme_widget_list_1_'
 # More keys than one SCAN batch returns (10 by default), so the walk must page
 MANY_KEYS_COUNT = 2500
-# A real expiry: on master `set` turns `None` into `ex=-1`, which Redis refuses
 EXPIRE = timedelta(minutes=10)
 
 
