@@ -247,6 +247,12 @@ absent binaries (through a sanctioned seam in `tests/helpers/utils.py`, never
 inline in the test), a fake SDK *module* via
 `mock.patch.dict(sys.modules, {...})`, an outbound network call, the clock.
 
+**A collaborator the test never uses is the real one too (operator).** When a
+constructor gains an argument (`WorkflowInternalTasks(workflow_service,
+workflow_execution_service)`), existing tests pass the composed lib's service
+(`sync_create_start_core_lib().workflow_execution`), never a `MagicMock()`
+placeholder.
+
 Before writing `mock.patch`, answer: *what would this test catch that the real
 thing would not?* If the honest answer is "it would be faster", use the real
 thing. If it is "the real thing is awkward to set up", that awkwardness is a
