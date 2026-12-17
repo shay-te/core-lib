@@ -224,6 +224,10 @@ That is the whole class — no `create`, no guards, domain queries only.
   tuple, module constant, comparison or argument. In a filter set a stale
   literal fails *silently* — the name stops matching and the column stops
   being excluded (§4.3).
+- **An enum column's rule names the enum class as its type**:
+  `ValueRuleValidator(Thing.kind.key, Thing.ThingKind)`. `int` with `is_int_enum`
+  lets the raw int through, and the `IntEnum` column then fails on it at flush;
+  that form needs a `custom_converter` back to the member.
 - **Errors:** your own arg guards raise `ValueError`; the base's guards are
   bare `assert` (→ `AssertionError`); a missing row on `get` is
   `StatusCodeException(404)` (§5).
