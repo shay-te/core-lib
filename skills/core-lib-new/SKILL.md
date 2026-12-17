@@ -21,6 +21,14 @@ most of them and a hand-rolled copy is reliably thinner than the original), and
 **`core-lib-error-handling` before you add any exception, error code or
 validation-failure type**.
 
+## Before you start: is this checkout up to date?
+
+`git -C core-lib rev-list --count HEAD..origin/master` must print 0. An old
+checkout teaches old rules (a lib written from one had module-level enums,
+`UniqueConstraint` and hand-written rollbacks) and may lack what the rules rely
+on, such as `@Transaction`. When it is behind, stop and ask the operator to
+update it. Then open two finished sibling libs and write yours the same way.
+
 ## Package layout
 
 ```
@@ -133,3 +141,25 @@ class FooCoreLib(CoreLib):
 Could you publish this package as-is, with its tests, to a public registry and
 have a stranger use it without ever learning what application it came from? If
 not, it isn't agnostic yet.
+
+## Bringing an older lib up to these rules
+
+Same behaviour, new shape: the tests keep their expected values. Go in this
+order, one step at a time: entities and migration, one owner per table,
+transactions, DataAccess, errors and guards, caching, tests, docs.
+
+1. **Search first.** In `foo_core_lib/` each of these should print nothing:
+   - `UniqueConstraint`, and `^class .*Enum` under `entities/`
+   - `except BaseException`, or any delete that undoes a half-finished write:
+     `@Transaction()` does that
+   - `\.format\(`
+   - `_service\._[a-z]`: a call to another service's private method
+   - a get-or-none helper, a guard that reads its caller's names off the stack
+   - a DataAccess passed to two services, or kept on `self` in the main class
+2. **A changed declaration changes its readers.** Code and tests that read
+   `__table__.constraints` find nothing once a unique key is an `Index`, and
+   their check passes without checking: read `__table__.indexes`.
+3. **Docs.** `README.md` is one short usage page: install, example, services.
+   `AGENTS.md` points at core-lib's rules instead of copying them, and holds the
+   helper map and what is special to this lib. Neither tells the story of fixed
+   bugs, and no comment does.
