@@ -101,6 +101,17 @@ class TestCacheHandlerContract(unittest.TestCase):
             with self.subTest(label):
                 self._assert_same_outcome(self.storing_handlers, case)
 
+    def test_a_prefix_delete_removes_the_same_keys_on_every_handler(self):
+        keys = ('widget_list_1_1', 'widget_list_1_2', 'widget_list_10_1', 'widget_list_1', 'gadget_list_1_1')
+
+        def case(cache_handler):
+            for key in keys:
+                cache_handler.set(key, key, TEN_MINUTES)
+            cache_handler.delete_by_prefix('widget_list_1_')
+            return [cache_handler.get(key) for key in keys]
+        outcome = self._assert_same_outcome(self.storing_handlers, case)
+        self.assertEqual(('returned', [None, None, 'widget_list_10_1', 'widget_list_1', 'gadget_list_1_1']), outcome)
+
     def test_an_expire_of_zero_or_less_raises_the_same_and_keeps_the_stored_value_on_every_handler(self):
         for expire in NOT_POSITIVE_EXPIRES:
             with self.subTest(repr(expire)):
@@ -129,5 +140,6 @@ class TestCacheHandlerContract(unittest.TestCase):
         no_cache.set('widget', {'name': 'acme'}, TEN_MINUTES)
         no_cache.set('widget_forever', 'acme', None)
         no_cache.delete('widget_never_stored')
+        no_cache.delete_by_prefix('widget')
         no_cache.flush_all()
         self.assertEqual([None, None], [no_cache.get('widget'), no_cache.get('widget_forever')])
