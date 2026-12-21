@@ -45,7 +45,7 @@ functions is the core-lib way. A read an existing Service or DataAccess method
 answers is called as it is; a near fit takes an optional parameter (an
 `organization_id=None`), and a private helper another caller needs moves, public,
 to the service that owns its data. Never a second query beside it: an admin's
-licenses per organization are `get_module_and_license` (`get_user_modules` +
+licenses per organization are `all_user_module_and_license` (`get_user_modules` +
 `get_license_by_module`, moved out of the system service), not a new
 `get_user_licenses`. No private method for a check or a cache clear (stack
 `@Cache(..., invalidate=True)` on the write), no pre-check nobody asked for,
