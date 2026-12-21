@@ -40,6 +40,17 @@ return {k: v for k, v in encoded.items() if k not in _NOT_IN_A_TEMPLATE}
 And when you DO have to write one, say in the docstring that you checked and
 what core-lib lacks — so the next reader does not re-run your search.
 
+**Reuse or extend a function; never add a sibling (operator, strict).** Fewer
+functions is the core-lib way. A read an existing Service or DataAccess method
+answers is called as it is; a near fit takes an optional parameter (an
+`organization_id=None`), and a private helper another caller needs moves, public,
+to the service that owns its data. Never a second query beside it: an admin's
+licenses per organization are `get_module_and_license` (`get_user_modules` +
+`get_license_by_module`, moved out of the system service), not a new
+`get_user_licenses`. No private method for a check or a cache clear (stack
+`@Cache(..., invalidate=True)` on the write), no pre-check nobody asked for,
+and no composing method for one screen.
+
 **A helper two packages need lives in the lowest one both import.** Grep the
 libs this one imports AND the projects that import it: logic found on both
 sides moves into the imported lib (domain-free logic into `core_lib`), and
