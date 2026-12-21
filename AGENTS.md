@@ -621,6 +621,18 @@ The operator's basic rule, for every library and every host.
   the database's error) and the host's existing error handling answers it (`@HandleException`). Add no pre-check,
   translation or message for it. A rule that protects the data (a lock, an ownership check, a validity rule the
   library owns, above) still raises on purpose.
+- **Let it fail (operator).** A status a called function raises (a getter's 404) is never caught to return `None` or
+  a default, and never pre-checked to avoid it (`if not rows: return None` before a call that already raises): it goes
+  up to the host's `@HandleException()`, so every route carries that decorator. The one catch left is a find-or-create,
+  where the absence starts a write: it catches only 404, inline (skills `core-lib-reuse`).
+- **A route calls one service method (operator).** An answer built from several services is one Service method that
+  calls the owning services and returns `asdict` of one dataclass (§4.1); the route only reads the session and calls
+  it. The admin backend's Journey tab: `AdminUserJourneyService.get_for_user` returns `UserJourney` (items plus the
+  funnel position).
+- **A check goes where access is actually missing (operator).** A Service never repeats a check (a plan, a role) that
+  the routes serving the same data lack: it protects nothing. A route that sends another module's data, which its own
+  gate doesn't cover, checks that module in the Service with the existing cached check (the admin backend's
+  `has_license`).
 - **Build only on what the other side really serves (operator).** Before code calls another service's or library's
   route, method or event, read the code that serves it and send exactly its path, names and values. Never write a call
   for one that may exist later, never add a step the other side already takes itself, and remove what a merged change
@@ -673,7 +685,7 @@ next reader does not re-check.
 **Full inventory: [`skills/core-lib-reuse/SKILL.md`](skills/core-lib-reuse/SKILL.md)** — every decorator and helper module `core_lib` ships, what it does NOT ship, and the traps in adopting `result_to_dict`. Load it before writing any helper. The three that bite most often:
 
 - **A decorator usually already does it.** Before hand-writing a try/except or a conversion loop, check `@ResultToDict()`, `@NotFoundErrorHandler()`, `@DuplicateErrorHandler()`, `@Cache`, `@Observe`, `StatusCodeAssert`. A dict-building loop over `__table__.columns` IS `result_to_dict` with every conversion removed.
-- **`@NotFoundErrorHandler()` is not a get-or-none.** It goes the other way — falsy result → raise 404 — and it is already on the CRUD bases' `get`. A caller that expects an absent row catches that 404 itself, inline where it is expected, and must catch **only** 404: a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found". Never hide it in a get-or-none / `find_*` wrapper or a `row_or_none` helper (operator): the reader must see which status code is suppressed, in the code itself.
+- **`@NotFoundErrorHandler()` is not a get-or-none.** It goes the other way — falsy result → raise 404 — and it is already on the CRUD bases' `get`. A caller lets that 404 fail (operator, "Let it fail" above): never a catch to return `None`, never a get-or-none / `find_*` wrapper or `row_or_none` helper. Only a find-or-create, where the absence starts a write, catches it inline, and **only** 404: a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found".
 - **`result_to_dict` only converts values INSIDE a structure.** `result_to_dict(a_datetime)` returns the datetime unchanged. Convert a hand-built dict by decorating the METHOD with `@ResultToDict()`, not by calling the function per field. (Then mind the str-enum key trap — §skills.)
 
 ### Every lib keeps a helper map in its own `AGENTS.md`
@@ -1052,6 +1064,7 @@ Nothing to the right of an arrow is ever imported/called by anything to its left
 - **A subclass keeps its base class's method names** (operator): every `ConnectionFactory` keeps `get()`, and a change never replaces it with a renamed method across the factories. A method added beside it names what it does: `SqlAlchemyConnectionFactory.create_connection()` always builds a new connection, while `get()` may return the open transaction's.
 - **A method doesn't repeat what its class handles** (operator): `WidgetService.get` / `create` / `update` / `delete` (a host's `AdminApiTaskService.all` / `get` / ... too), never `get_widget` / `create_widget`, since the call site already reads `self.widget.get(...)`. A method names a noun only when it isn't the class's own (`set_status`, `get_summary`); a free function imported by name keeps its noun, since no class shows where it is called.
 - **A function returns one type** (operator): never `self` on one branch and a URL on another. "Are these the same?" is Python's `__eq__` / `__hash__`, which `TransactionalConnectionFactory` builds from one `identity()` string.
+- **A function's or variable's name says what it does (operator, workspace-wide).** A reader learns the logic from the names: a list of each chat turn's last assistant message is `turn_last_assistant_message_indexes` (from `_find_turn_last_assistant_message_indexes`), never a vague `entity_message_indexes`. When the code changes what a function does, rename it in the same change.
 - The DataAccess instance is private: `self._thing_da` on the CoreLib (or a local variable in `__init__` if nothing else needs it — the older libs do that) and `self._thing_da` on the service that owns it. It is NEVER a public attribute.
 - Cache key templates (current convention): `'<lib>_<entity>_{param}'`, e.g. `'foo_thing_{project_id}_{thing_id}'`, defined as module-level constants next to the service: `CACHE_KEY_DOCUMENT = '...'`. **(divergence: the older libs keys predate this scheme and live as class attributes — `CACHE_WORKFLOW_GET_{workflow_id}`, `custom_field_{id}`. New libs use the current convention’s shape.)**
 - Index name constants on the entity: `INDEX_WORKSPACE_ID = 'ix_thing_workspace_id'` — `ix_<table>_<column>` for indexes (composite: `ix_<table>_<col1>_<col2>` or a meaningful pair name), `uq_<table>_<meaning>` for unique indexes (the current convention’s `INDEX_DOCUMENT_USER = 'uq_document_collaborator_doc_user'`). **(divergence: the older libs's older indexes use free-form literal names like `index_workflow_project_id` — old style, do not copy.)**

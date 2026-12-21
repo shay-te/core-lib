@@ -131,7 +131,7 @@ A helper that checks a stored value normalises it first (trim, lower-case) and p
 Verified by inventory, so you can stop looking:
 
 - **No decoder.** `result_to_dict` is encode-only — there is no `dict_to_entity`.
-- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller that expects an absent row catches the 404 inline, where it is expected, so the code shows which status it suppresses; never a `find_*` / `row_or_none` helper that hides it. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
+- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller lets that 404 fail up to `@HandleException()` (operator, "Let it fail" in `AGENTS.md`): never a catch to return `None`, never a `find_*` / `row_or_none` helper. Only a find-or-create, where the absence starts a write, catches it inline, and **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
   ```python
   try:
       user = user_service.get_by_email(email)
