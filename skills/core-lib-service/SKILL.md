@@ -166,6 +166,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   imported: spreadsheet row, identifying value and reason (operator; AGENTS §9, "An import a host runs by hand").
 - **A getter under `@NotFoundErrorHandler()` raises 404, never returns `None`**: check the DataAccess before writing
   `if not row` after a lookup.
+- **Let it fail (operator):** a caller never catches a called function's status to return `None`, and never
+  pre-checks to avoid it; the host's `@HandleException()` answers it (AGENTS "Only what is needed").
+- **A route calls one service method (operator):** an answer from several services is one method returning `asdict`
+  of one dataclass; reuse what the owning services already answer for each part, never a second copy.
 - **Extends `Service`** — every class in this folder. And the corollary: if a
   module here is not a Service, it does not belong in `service/`. That folder
   is a layer, not somewhere to park a helper.
