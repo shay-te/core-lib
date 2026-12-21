@@ -141,13 +141,16 @@ that value. Assert the base's `STATUS_CODE` is an `HTTPStatus` too. Adding
 `error_handling/some_new_error.py` without its own status now fails the build
 whether or not a service raises it yet.
 
-## Suppressing a 404
+## Let it fail: a 404 is not caught (operator)
 
-A caller that expects an absent row catches the DataAccess's 404 inline, where
-it is expected (never in a get-or-none helper that hides it), and it must catch
-**only** 404. Once your errors are `StatusCodeException` subclasses too, a bare
-`except StatusCodeException:` also swallows your 409 — turning "these versions
-cannot be compared" into a silent "not found". See `core-lib-reuse`.
+A status a called function raises (a getter's 404) goes up to the host's
+`@HandleException()`, which answers it: never caught to return `None` or a
+default, never pre-checked to avoid it, never hidden in a get-or-none helper.
+The one catch left is a find-or-create, where the absence starts a write: it
+catches inline and **only** 404. Once your errors are `StatusCodeException`
+subclasses too, a bare `except StatusCodeException:` also swallows your 409,
+turning "these versions cannot be compared" into a silent "not found". See
+`core-lib-reuse`.
 
 ## Checklist
 

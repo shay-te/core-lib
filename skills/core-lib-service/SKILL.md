@@ -166,6 +166,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   imported: spreadsheet row, identifying value and reason (operator; AGENTS §9, "An import a host runs by hand").
 - **A getter under `@NotFoundErrorHandler()` raises 404, never returns `None`**: check the DataAccess before writing
   `if not row` after a lookup.
+- **Let it fail (operator):** a caller never catches a called function's status to return `None`, and never
+  pre-checks to avoid it; the host's `@HandleException()` answers it (AGENTS "Only what is needed").
+- **A route calls one service method (operator):** an answer from several services is one method returning `asdict`
+  of one dataclass; reuse what the owning services already answer for each part, never a second copy.
 - **Extends `Service`** — every class in this folder. And the corollary: if a
   module here is not a Service, it does not belong in `service/`. That folder
   is a layer, not somewhere to park a helper.
@@ -259,6 +263,18 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   in addition to firing the observer event; pass raw enum/datetime values to
   history `create` (§A4).
 - **Invalidate caches on every mutation**, before the observer fan-out (§6).
+- **An event fires after the commit.** The public method calls a private
+  `_create` that carries `@Transaction()`, then calls `_fire_on_*`: fired inside
+  the transaction, listeners hear of a write that may still roll back (§6, §8).
+- **What a caller may send is checked in the write path only**, never in a helper
+  that also reads stored rows again: a rule added there later refuses rows that
+  were fine when they were written.
+- **The RAM cache hands out the very object it keeps**, so a caller that changes
+  a cached dict changes it for everyone. A read whose result callers may change
+  returns a `copy.deepcopy` of the cached value.
+- **One Service owns each table.** Another service that needs its rows takes the
+  owning Service in its constructor, never the DataAccess, and calls its public
+  methods.
 - **This service is agnostic — it ships the mechanism, never one caller's
   instance of it.** No named instrument/template/preset, no domain vocabulary
   (topic lists, category names, tag sets), no tuned magic number encoding a
