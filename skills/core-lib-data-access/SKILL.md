@@ -14,7 +14,7 @@ row, update one by PK, soft-delete one by PK, list by simple filters. No
 business logic, no reconciliation, no cross-row decisions, no scoping — those
 belong in the Service.
 
-## ⛔ No guards. `grep -n "raise ValueError\|require(" ` must return nothing.
+## ⛔ No guards. `grep -n "raise ValueError\|raise_if_" ` must return nothing.
 
 "No business logic" includes **every `if` that raises**. An argument guard is a
 judgement about the operation, and the operation belongs to a Service. A domain
@@ -24,7 +24,7 @@ rule belongs in `validate()`. What is left for this layer is the
 ```python
 # WRONG — three kinds of logic that do not belong in this layer
 def create(self, assessment_id: int, data: dict = None):
-    require(assessment_id=assessment_id)                      # argument guard
+    raise_if_not_positive_int('assessment_id', assessment_id)  # argument guard
     payload = dict(data or {})
     payload[Thing.assessment_id.key] = assessment_id
     if not (payload.get('form_page_field_id') or payload.get('custom_field_id')):
@@ -36,7 +36,7 @@ There is no "right" version of that method — see below. Delete it.
 
 | what it is | where it goes |
 |---|---|
-| `require(x=x)` — an argument guard | the **Service** method that owns the operation |
+| `raise_if_not_positive_int('x', x)` — an argument guard | the **Service** method that owns the operation |
 | a domain rule (`must name one of A or B`) | **`validate()`**, at publish time |
 | "must be an int / max length / a rule no column type carries" | this file's **`RuleValidator`** |
 | "may not be null / must be present" | the **column** — `nullable=False` |
