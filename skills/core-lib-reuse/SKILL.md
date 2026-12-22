@@ -45,6 +45,20 @@ libs this one imports AND the projects that import it: logic found on both
 sides moves into the imported lib (domain-free logic into `core_lib`), and
 both sides import it. Never a copy on each side.
 
+**Search for a constant before you declare it, in every repo of the task
+(operator, strict).** Grep what it holds, not only the name you picked: a copy
+hides under another name.
+
+```bash
+grep -rnE "KIND\.value: Target\.MEMBER" <task folder> --include=*.py    # a dict's content
+grep -rnE "Status\.(PAID|REFUNDED)" <task folder> --include=*.py       # a list's members
+grep -rn "'start_row'" <task folder> --include=*.py --include=*.js      # a key's value
+```
+
+Same content and meaning: import it. Part of yours: build on it (`BASE + (...)`).
+Only a list that is chosen for another reason is its own constant, and its comment
+says what decides its members.
+
 **A member of a family supports what its siblings support (operator).** A new or
 lagging one, and one that wraps another, takes the same option under the same name
 and default and passes it through. Read how the siblings do it first, and reuse
