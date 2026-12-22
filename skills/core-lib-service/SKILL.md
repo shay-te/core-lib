@@ -181,6 +181,10 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   imported: spreadsheet row, identifying value and reason (operator; AGENTS §9, "An import a host runs by hand").
 - **A getter under `@NotFoundErrorHandler()` raises 404, never returns `None`**: check the DataAccess before writing
   `if not row` after a lookup.
+- **Let it fail (operator):** a caller never catches a called function's status to return `None`, and never
+  pre-checks to avoid it; the host's `@HandleException()` answers it (AGENTS "Only what is needed").
+- **A route calls one service method (operator):** an answer from several services is one method returning `asdict`
+  of one dataclass; reuse what the owning services already answer for each part, never a second copy.
 - **Extends `Service`** — every class in this folder. And the corollary: if a
   module here is not a Service, it does not belong in `service/`. That folder
   is a layer, not somewhere to park a helper.
@@ -268,8 +272,9 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
   method** (operator): its `update` refuses for every caller (400 / 409 /
   422), never a host's service checking before it calls the write, which every
   other caller skips (§6.3, "The other direction" in `AGENTS.md`).
-- **A decorator shipped for hosts** checks its parameter names and derived
-  identifiers at decoration time; options after the first are keyword-only (§8).
+- **A decorator shipped for hosts** gets its checks of parameter names and derived
+  identifiers from the function it wraps, never from a copy in the decorator;
+  options after the first are keyword-only (§8).
 - **State transitions** (stateful entities) write a history row + an outbox row
   in addition to firing the observer event; pass raw enum/datetime values to
   history `create` (§A4).

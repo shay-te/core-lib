@@ -120,7 +120,7 @@ A helper that checks a stored value normalises it first (trim, lower-case) and p
 Verified by inventory, so you can stop looking:
 
 - **No decoder.** `result_to_dict` is encode-only — there is no `dict_to_entity`.
-- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller that expects an absent row catches the 404 inline, where it is expected, so the code shows which status it suppresses; never a `find_*` / `row_or_none` helper that hides it. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
+- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller lets that 404 fail up to `@HandleException()` (operator, "Let it fail" in `AGENTS.md`): never a catch to return `None`, never a `find_*` / `row_or_none` helper. Only a find-or-create, where the absence starts a write, catches it inline, and **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
   ```python
   try:
       user = user_service.get_by_email(email)
@@ -133,6 +133,37 @@ Verified by inventory, so you can stop looking:
 - **No argument-guard helper.** `core_lib.helpers.validation` is `is_*`/`parse_*` only; `StatusCodeAssert` maps `AssertionError`, it does not check arguments. A lib-local `require(**kwargs)` raising `ValueError` is right (§6 convention).
 - **No encryption helper.** A thin wrapper over `cryptography.fernet.Fernet` (encrypt/decrypt a JSON dict, `ttl=` on decrypt for short-lived tokens) is right — a few lines. Fernet validates the key itself, and its `InvalidToken` needs no wrapper class.
 - **No transient-default mixin**, and do not write one — a column `default=` fires at INSERT by design (§4).
+
+## Writing a decorator: the function does the job, the decorator only calls it
+
+Write the plain function first, then a decorator that calls it, the way core-lib's own are built:
+`@ResultToDict()` → `result_to_dict(value)`, `@HandleException()` → `handle_exception(func, *args)`,
+`@RequireLogin()` → `require_login(policies, view, *view_args)`. A unit test then calls the function with plain
+inputs, and any caller (a job, a script, code that already holds the value) uses it without the decorator.
+
+`@Cache(...)` is the older shape. Its parts work without it: `build_function_key(...)` for the key, and the handler
+from `CoreLib.cache_registry.get(handler_name)` for `get` / `set` / `delete`. But its get-or-compute branch sits in
+the wrapper, so do not copy that part.
+
+The decorator passes the decorated call's arguments to the function **as they came**, plus its own options. Any
+branch, check, binding or reshaping left in the wrapper is logic a direct call never gets:
+
+```python
+# WRONG: the decorator takes the request out and the function puts it back, so one branch is written twice
+def __wrapper(*args, **kwargs):
+    if server_type == DJANGO:
+        request, args = args[0], args[1:]
+    elif server_type == FASTAPI:
+        request = kwargs.pop('request')
+    return require_login(request, self.policies, func, *args, **kwargs)
+
+# RIGHT: the function finds the request in the arguments it was given
+def __wrapper(*args, **kwargs):
+    return require_login(self.policies, func, *args, **kwargs)
+```
+
+**The check:** the wrapper body is one call to the function. An `if`, a check, a `with`, or an argument taken apart
+moves into the function.
 
 ## Adding a helper to core-lib itself
 
