@@ -1,16 +1,16 @@
 import unittest
 
 from core_lib.helpers.validation import (
+    is_blank,
     is_bool,
     is_email,
     is_float,
     is_int,
     is_int_enum,
+    is_positive_int,
     is_url,
     parse_comma_separated_list,
     parse_int_list,
-    raise_if_not_positive_int,
-    raise_if_not_text,
 )
 import enum
 
@@ -268,28 +268,28 @@ class TestIsIntEnum(unittest.TestCase):
         self.assertFalse(is_int_enum(1, None))
 
 
-class TestRaiseIfNotPositiveInt(unittest.TestCase):
+class TestIsPositiveInt(unittest.TestCase):
     def test_accepts_a_positive_int(self):
         for value in (1, 2 ** 40):
             with self.subTest(value=value):
-                self.assertIsNone(raise_if_not_positive_int("user_id", value))
+                self.assertTrue(is_positive_int(value))
 
-    def test_refuses_anything_else_and_names_the_argument(self):
-        for value in (None, 0, -1, True, False, 1.0, "1", ""):
+    def test_rejects_anything_else(self):
+        for value in (None, 0, -1, True, False, 1.0, 1.5, "1", ""):
             with self.subTest(value=value):
-                with self.assertRaisesRegex(ValueError, "user_id"):
-                    raise_if_not_positive_int("user_id", value)
+                self.assertFalse(is_positive_int(value))
 
 
-class TestRaiseIfNotText(unittest.TestCase):
-    def test_accepts_a_text_with_something_in_it(self):
-        self.assertIsNone(raise_if_not_text("title", " a "))
-
-    def test_refuses_anything_else_and_names_the_argument(self):
-        for value in (None, "", "  ", "\n", 5, b"a"):
+class TestIsBlank(unittest.TestCase):
+    def test_blank_is_none_or_whitespace_text(self):
+        for value in (None, "", "   ", "\n"):
             with self.subTest(value=value):
-                with self.assertRaisesRegex(ValueError, "title"):
-                    raise_if_not_text("title", value)
+                self.assertTrue(is_blank(value))
+
+    def test_a_text_or_another_type_is_not_blank(self):
+        for value in ("Love", " a ", 0, False):
+            with self.subTest(value=value):
+                self.assertFalse(is_blank(value))
 
 
 class TestParseCommaSeparatedList(unittest.TestCase):
