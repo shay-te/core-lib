@@ -7,7 +7,7 @@ folder: core_lib_doc
 toc: false
 ---
 
-Here we have functions to validate the different datatypes and strings. The `is_*` functions return `boolean` values based on the validation; the `raise_if_*` ones raise `ValueError`.
+Here we have functions to validate the different datatypes and strings. Functions will return `boolean` values based on the validation.
 
 ## Functions
 
@@ -185,52 +185,61 @@ print(is_url('https://google.com')) # True
 print(is_url('not a.url')) # False
 ```
 
-### raise_if_not_positive_int()
+### is_positive_int()
 
-*core_lib.helpers.validation.raise_if_not_positive_int()*
+*core_lib.helpers.validation.is_positive_int()* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/helpers/validation.py#L40){:target="_blank"}
 
-Raises `ValueError` unless the value is a positive `int`. A `bool` is not one.
+Will validate if the passed value is an `int` above zero. A `bool` or a number in a string is not one.
 
 ```python
-def raise_if_not_positive_int(argument_name: str, value):
+def is_positive_int(value) -> bool:
 ```
 
 **Arguments**
 
-- **`argument_name`** *`(str)`*: The name the error gives.
 - **`value`** *`(any)`*: Value to validate.
+
+**Returns**
+
+*`(bool)`*: Return True or False based upon the validation.
 
 **Example**
 
 ```python
-from core_lib.helpers.validation import raise_if_not_positive_int
+from core_lib.helpers.validation import is_positive_int
 
-raise_if_not_positive_int('user_id', 7)
-raise_if_not_positive_int('user_id', None) # ValueError: user_id must be a positive int
+print(is_positive_int(7)) # True
+print(is_positive_int(0)) # False
+print(is_positive_int('7')) # False
 ```
 
-### raise_if_not_text()
+### is_blank()
 
-*core_lib.helpers.validation.raise_if_not_text()*
+*core_lib.helpers.validation.is_blank()* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/helpers/validation.py#L45){:target="_blank"}
 
-Raises `ValueError` unless the value is a string with something in it.
+Will validate if the passed value is `None` or a string with nothing but whitespace in it.
 
 ```python
-def raise_if_not_text(argument_name: str, value):
+def is_blank(value) -> bool:
 ```
 
 **Arguments**
 
-- **`argument_name`** *`(str)`*: The name the error gives.
 - **`value`** *`(any)`*: Value to validate.
+
+**Returns**
+
+*`(bool)`*: Return True or False based upon the validation.
 
 **Example**
 
 ```python
-from core_lib.helpers.validation import raise_if_not_text
+from core_lib.helpers.validation import is_blank
 
-raise_if_not_text('title', 'Hello')
-raise_if_not_text('title', '  ') # ValueError: title is required
+print(is_blank('  ')) # True
+print(is_blank(None)) # True
+print(is_blank('text')) # False
+print(is_blank(0)) # False
 ```
 
 <div style="margin-top:2em">

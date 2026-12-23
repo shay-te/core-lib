@@ -110,7 +110,7 @@ language, and a stored label can outlive the setting that chose it (AGENTS
 |---|---|
 | `core_lib.helpers.datetime_utils` | `today/tomorrow/yesterday`, `day_begin/day_end`, `hour_begin/hour_end`, `week_begin/week_end`, `month_begin/month_end`, `year_begin/year_end`, every weekday (`monday`…`sunday`), `midnight`, `age(born)`, `timestamp_to_ms`, `reset_datetime` |
 | `core_lib.helpers.parse_utils` | `parse_bool`, `parse_date`, `parse_range`, `parse_comma_separated_list`†, `normalize`, `similarity`, `clean_list`, `float_to_str`, `find_key_by_value`, `fetch_closest_option` |
-| `core_lib.helpers.validation` | `is_bool`, `is_int`, `is_float`, `is_email`, `is_url`, `is_int_enum`, `parse_comma_separated_list`, `parse_int_list`; the argument guards `raise_if_not_positive_int(argument_name, value)` (a positive int) and `raise_if_not_text(argument_name, value)` (not blank), which raise `ValueError` |
+| `core_lib.helpers.validation` | `is_bool`, `is_int`, `is_float`, `is_email`, `is_url`, `is_int_enum`, `parse_comma_separated_list`, `parse_int_list`, `is_positive_int` (never a bool or a string), `is_blank` (`None` or whitespace text) |
 | `core_lib.helpers.credential_cipher` | `CredentialCipher(encryption_key)`: `encrypt(dict)` / `decrypt(token, ttl_seconds=None)`, Fernet over JSON, for a secret kept in a column or a short-lived token. Fernet validates the key itself; its `InvalidToken` needs no wrapper class |
 | `core_lib.helpers.string` | `snake_to_camel`, `camel_to_snake`, `any_to_pascal` |
 | `core_lib.data_transform.helpers` | `get_dict_attr(obj, 'a.b.c', default)`, `set_dict_attr`, `enum_to_dict` |
@@ -145,6 +145,7 @@ Verified by inventory, so you can stop looking:
           raise
       user = user_service.create(email)
   ```
+- **No argument-guard helper.** `core_lib.helpers.validation` answers True or False and never raises; `StatusCodeAssert` maps `AssertionError`, it does not check arguments. The guard that raises `ValueError` is the lib's own, over `is_positive_int` / `is_blank` (`argument_helper.py`, §6).
 - **No transient-default mixin**, and do not write one — a column `default=` fires at INSERT by design (§4).
 
 ## Writing a decorator: the function does the job, the decorator only calls it
