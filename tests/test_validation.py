@@ -9,6 +9,8 @@ from core_lib.helpers.validation import (
     is_url,
     parse_comma_separated_list,
     parse_int_list,
+    raise_if_not_positive_int,
+    raise_if_not_text,
 )
 import enum
 
@@ -264,6 +266,30 @@ class TestIsIntEnum(unittest.TestCase):
         self.assertFalse(is_int_enum(None, MyEnum))
         self.assertFalse(is_int_enum(1, "not_an_enum"))
         self.assertFalse(is_int_enum(1, None))
+
+
+class TestRaiseIfNotPositiveInt(unittest.TestCase):
+    def test_accepts_a_positive_int(self):
+        for value in (1, 2 ** 40):
+            with self.subTest(value=value):
+                self.assertIsNone(raise_if_not_positive_int("user_id", value))
+
+    def test_refuses_anything_else_and_names_the_argument(self):
+        for value in (None, 0, -1, True, False, 1.0, "1", ""):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "user_id"):
+                    raise_if_not_positive_int("user_id", value)
+
+
+class TestRaiseIfNotText(unittest.TestCase):
+    def test_accepts_a_text_with_something_in_it(self):
+        self.assertIsNone(raise_if_not_text("title", " a "))
+
+    def test_refuses_anything_else_and_names_the_argument(self):
+        for value in (None, "", "  ", "\n", 5, b"a"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "title"):
+                    raise_if_not_text("title", value)
 
 
 class TestParseCommaSeparatedList(unittest.TestCase):

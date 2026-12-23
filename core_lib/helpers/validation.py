@@ -104,3 +104,18 @@ def is_url(url: Optional[str]) -> bool:
     if not url:
         return False
     return bool(URL_CHECK_REGEX.match(url))
+
+
+#
+# argument guards
+#
+def raise_if_not_positive_int(argument_name: str, value):
+    """Raise unless `value` is a positive int (a bool is not one)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f'{argument_name} must be a positive int')
+
+
+def raise_if_not_text(argument_name: str, value):
+    """Raise unless `value` is a string with something in it."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'{argument_name} is required')
