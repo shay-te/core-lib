@@ -657,6 +657,12 @@ wrapper, constant, data-access method or service, search `core_lib` (its helpers
 `*-core-lib`, the libs it imports. Use what does the job even when it is a near fit: adapt the call site, never a
 variant. New code only for what nothing existing does, the smallest change, and the summary names what was searched.
 
+**A constant is searched like a helper, by what it holds and in every repo (operator, strict).** Before declaring a
+constant, enum, key, map or list of enum members, grep every repo of the task for its value and its members together,
+not only for the name you would give it: the existing one usually has another name. Found: import it, or build on it
+(`BASE_KINDS + (...)`). Found in a repo this one can't import: it moves to the lowest lib both import. The summary
+names what was searched and what was reused. How to grep: `skills/core-lib-reuse/SKILL.md`.
+
 **No overbuilding (operator, strict).** Build only what the task asks: no rule tables, enums, status markers, retries, background workers, config or parameters for cases the task does not name, and no flexibility "for later". The smallest code that does the job; when in doubt, leave it out.
 
 The third form of the same mistake. A mirror type re-declares a shape; a
