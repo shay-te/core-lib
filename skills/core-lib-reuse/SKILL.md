@@ -88,6 +88,40 @@ lookup (a stored definition's name or display label): the words differ by
 language, and a stored label can outlive the setting that chose it (AGENTS
 "Only what is needed").
 
+## No repeated logic, in any file (operator, strict)
+
+The same logic never stands twice: not in a service, a DataAccess, an API client,
+a route, a screen, a store, a hook, a stylesheet or a test. A copy hides most
+easily right next to its original.
+
+| Looks like | Becomes |
+|---|---|
+| `on_reschedule_x` pasted from `on_cancel_x`, other data saved | one private helper that takes the data |
+| `_update_event` beside `_delete_event`, another call inside | one helper that takes the call (`change_event: Callable`) |
+| two calls checking the same arguments and building the same URL | one helper that checks and answers the path |
+| `_assert_own_booking` beside `_assert_own_session_type` | one `_assert_own` that takes the getter |
+| a third `try` / `except` mapping the same error | one context manager that takes the message |
+| two screens handling the same refused save | one helper that takes what each does next |
+| a test's second copy of a thread or setup block | the suite's helper, widened to take the actions |
+
+- **The older code moves onto the shared function in the same change.** Never leave
+  the original as it was with a shared version beside it.
+- **A lock, a check or a return value copied along with a pattern goes** unless this
+  flow uses it: first see what already guards the write.
+- **Two questions may keep two methods, never two calculations.** calendar-core-lib's
+  `get_free_times` (by session type) and `get_reschedule_times` (by booking) both read
+  `_free_start_times`. One method taking both would leave a required argument unused.
+
+**The check, before saying a task is done.** List what the whole change adds,
+committed or not, new files included, and compare each function with its neighbours
+in the file and with the one it was modelled on. The services alone are not enough:
+the API client, the screens and the tests hide copies too.
+
+```bash
+git diff $(git merge-base origin/master HEAD) | grep -E "^\+.*(def |class |const .* = )"
+git ls-files --others --exclude-standard     # new files the diff does not show: read them too
+```
+
 ## Inventory — what `core_lib` already provides
 
 **Decorators (reach for these before any try/except or manual conversion)**
@@ -102,7 +136,7 @@ language, and a stored label can outlive the setting that chose it (AGENTS
 | run several DataAccess calls as one commit | `@Transaction()` — `core_lib.connection.transaction_decorator` | innermost decorator; never pass a session |
 | fire a host event | `@Observe(event_key=..., observer_name=...)` — `core_lib.observer.observer_decorator` | |
 | turn a bare `assert` into a status code | `with StatusCodeAssert(code, msg):` — `core_lib.error_handling.status_code_assert` | context manager |
-| call an HTTP API | subclass `ClientBase` — `core_lib.client.client_base` | `_get/_post/_put/_delete(path, **requests_kwargs)` on one `base_url`; `set_timeout` / `set_headers` / `set_auth`; the `session` is the test boundary — see `core-lib-client` |
+| call an HTTP API | subclass `ClientBase` — `core_lib.client.client_base` | `_get/_post/_put/_patch/_delete(path, **requests_kwargs)` on one `base_url`; `set_timeout` / `set_headers` / `set_auth`; the `session` is the test boundary — see `core-lib-client` |
 
 **Functions**
 
@@ -238,3 +272,4 @@ file, right after the imports (AGENTS "Constants live at the top of the file").
 4. If it genuinely does not — write it in `helpers.py` at the library root,
    record in the docstring that you checked and what was missing, and add its
    line to the lib's Helper map (AGENTS "Every lib keeps a helper map").
+5. Before saying the task is done, run the check of "No repeated logic" above on the whole change.

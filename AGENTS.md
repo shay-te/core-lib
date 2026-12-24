@@ -612,6 +612,11 @@ The operator's basic rule, for every library and every host.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
+- **No repeated logic, in any file (operator, strict).** The same logic never stands twice, in no layer of a library or
+  a host: service, DataAccess, API client, route, screen, store, hook, stylesheet, test. Two functions that differ only
+  in a value or in the call they make become one that takes that difference, and the older code moves onto it in the
+  same change. Before saying a task is done, list every function the whole change adds and compare each with its
+  neighbours and with the one it was modelled on (how: `skills/core-lib-reuse/SKILL.md`, "No repeated logic").
 - **One route serves one record or many: a list, and one record is a list of one (operator).** A call that can act on
   several records takes their ids as a list (`user_ids`), and the service runs the per-record rule for each. Never a
   second, bulk route or method beside the single one.
@@ -1832,7 +1837,7 @@ lib calls is a subclass of `core_lib.client.client_base.ClientBase` in `<lib>/cl
 - **Several providers behind one API** share an abstract `XClient(ClientBase, ABC)` declaring the
   method names; services depend on it, and the composition root keeps a `{ProviderEnum: client}`
   map that a row's provider column picks from.
-- **Requests go through the base verbs** (`self._get/_post/_put/_delete(path, ...)`) — never raw
+- **Requests go through the base verbs** (`self._get/_post/_put/_patch/_delete(path, ...)`) — never raw
   `requests` or a second session; `set_timeout` in `__init__` always (the base has none).
 - **Values come in as constructor params** read by the composition root, validated first with a
   plain `ValueError` (a missing argument — naming the key, never the value). Network errors become the lib's provider
@@ -2179,12 +2184,14 @@ def sync_create_start_core_lib() -> FooCoreLib:
 30. A constant declared between functions, or beside the one function that reads it, instead of at the top of its file ("Constants live at the top of the file").
 31. A Service that touches a session at all (operator): opens one (`with … as session`), takes or passes one; a `session` parameter on a DataAccess; a `transaction()` / `*_in_transaction` / `get_for_update(session, …)` method. Use `@Transaction()` on the Service method, and only DataAccess calls inside it (§6).
 32. A class that stores, finds or reaches into instances of itself: a class-level dict of its own instances, a static "current one" lookup, a method reading another instance's `_private` fields. Split it into a dataclass (data), a `Registry` (store) and a logic class ("One class, one meaning").
+33. The same logic in two places, a test included: a method pasted from its neighbour with another value or call ("Only what is needed", "No repeated logic").
 
 ## 17. Final checklist before handing the lib over
 
 - [ ] Package imports clean with NO optional SDKs installed (`python -c "import foo_core_lib"`).
 - [ ] `foo_core_lib/__init__.py` holds only `__version__`: `grep -nE "import|__all__" foo_core_lib/__init__.py` prints nothing.
 - [ ] `FooCoreLib(compose)` constructs twice in one process without registry explosions (guards work).
+- [ ] No repeated logic: every function the change adds was compared with its neighbours (`skills/core-lib-reuse`, "No repeated logic").
 - [ ] All public attributes are singular service names; every service subclasses `Service`; no DA reachable publicly.
 - [ ] `config/__init__.py` + `hydra_plugins/.../__init__.py` exist; `pkg://foo_core_lib.config` composes from a scratch dir.
 - [ ] Every config key code reads exists in `foo_core_lib.yaml`; env-sourced booleans/ints wrapped in `oc.decode`; DB block at `core_lib.data.sqlalchemy`, copied unchanged from §3.1; `version_table: foo_alembic_version` present.

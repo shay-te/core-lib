@@ -118,6 +118,35 @@ data = client._post('create/user', {'username': 'Jon Doe', 'password': 'password
 print(data) # will print the response returned by the API.
 ```
 
+### _patch()
+
+*core_lib.client.client_base.ClientBase._patch()* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/client/client_base.py){:target="_blank"}
+
+Will make a `PATCH` request to the path provided. Used to change only the fields sent.
+
+```python
+def _patch(self, path: str, *args, **kwargs) -> Response:
+```
+
+**Arguments**
+
+- **`path`** *`(str)`*: The API path to make the request.
+- __*args, **kwargs__: The args and kwargs of the function, if the API accepts some parameters, will be passed to the `requests.patch` function.
+
+**Returns**
+
+*`(Response)`*: The response object is returned by the API.
+
+**Example**
+
+```python
+from core_lib.client.client_base import ClientBase
+
+client = ClientBase('https://example.com/')
+data = client._patch('user/1', json={'username': 'Jon Doe'})
+print(data) # will print the response returned by the API.
+```
+
 ### _delete()
 
 *core_lib.client.client_base.ClientBase._delete()* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/client/client_base.py#L24){:target="_blank"}
