@@ -65,6 +65,15 @@ and default and passes it through. Read how the siblings do it first, and reuse
 that: never a second way, and nothing no sibling has without asking the operator
 first (AGENTS "Only what is needed").
 
+**Read a new method beside its neighbours in the same file (operator).** A copy
+hides most easily next to its original: `on_reschedule_x` pasted from
+`on_cancel_x`, `_update_event` from `_delete_event`, a third `try`/`except`
+that maps the same error. When only a value or the called function differs,
+write one private helper that takes it, and move the method that was already
+there onto it in the same change. A lock, a check or a return value copied along
+with the pattern goes unless this flow uses it: first see what already guards
+the write.
+
 **No auto-save in a host's UI unless the operator asks for it (operator).** A
 settings form or edit drawer calls the save API only on its Save / Create
 button, creating and editing alike (AGENTS "Only what is needed").
@@ -102,7 +111,7 @@ language, and a stored label can outlive the setting that chose it (AGENTS
 | run several DataAccess calls as one commit | `@Transaction()` — `core_lib.connection.transaction_decorator` | innermost decorator; never pass a session |
 | fire a host event | `@Observe(event_key=..., observer_name=...)` — `core_lib.observer.observer_decorator` | |
 | turn a bare `assert` into a status code | `with StatusCodeAssert(code, msg):` — `core_lib.error_handling.status_code_assert` | context manager |
-| call an HTTP API | subclass `ClientBase` — `core_lib.client.client_base` | `_get/_post/_put/_delete(path, **requests_kwargs)` on one `base_url`; `set_timeout` / `set_headers` / `set_auth`; the `session` is the test boundary — see `core-lib-client` |
+| call an HTTP API | subclass `ClientBase` — `core_lib.client.client_base` | `_get/_post/_put/_patch/_delete(path, **requests_kwargs)` on one `base_url`; `set_timeout` / `set_headers` / `set_auth`; the `session` is the test boundary — see `core-lib-client` |
 
 **Functions**
 

@@ -1832,7 +1832,7 @@ lib calls is a subclass of `core_lib.client.client_base.ClientBase` in `<lib>/cl
 - **Several providers behind one API** share an abstract `XClient(ClientBase, ABC)` declaring the
   method names; services depend on it, and the composition root keeps a `{ProviderEnum: client}`
   map that a row's provider column picks from.
-- **Requests go through the base verbs** (`self._get/_post/_put/_delete(path, ...)`) — never raw
+- **Requests go through the base verbs** (`self._get/_post/_put/_patch/_delete(path, ...)`) — never raw
   `requests` or a second session; `set_timeout` in `__init__` always (the base has none).
 - **Values come in as constructor params** read by the composition root, validated first with a
   plain `ValueError` (a missing argument — naming the key, never the value). Network errors become the lib's provider
