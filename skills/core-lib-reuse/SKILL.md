@@ -99,18 +99,23 @@ easily right next to its original.
 | `on_reschedule_x` pasted from `on_cancel_x`, other data saved | one private helper that takes the data |
 | `_update_event` beside `_delete_event`, another call inside | one helper that takes the call (`change_event: Callable`) |
 | two calls checking the same arguments and building the same URL | one helper that checks and answers the path |
-| `_assert_own_booking` beside `_assert_own_session_type` | one `_assert_own` that takes the getter |
+| `_assert_own_x` beside `_assert_own_y` | one `_assert_own` that takes the getter |
 | a third `try` / `except` mapping the same error | one context manager that takes the message |
 | two screens handling the same refused save | one helper that takes what each does next |
+| two new methods opening with the same reads (`list_x_choices`, `change_x`) | one private helper answering what both read |
 | a test's second copy of a thread or setup block | the suite's helper, widened to take the actions |
 
 - **The older code moves onto the shared function in the same change.** Never leave
   the original as it was with a shared version beside it.
 - **A lock, a check or a return value copied along with a pattern goes** unless this
   flow uses it: first see what already guards the write.
-- **Two questions may keep two methods, never two calculations.** calendar-core-lib's
-  `get_free_times` (by session type) and `get_reschedule_times` (by booking) both read
-  `_free_start_times`. One method taking both would leave a required argument unused.
+- **Compare the new functions with each other too, their opening lines included**: two methods of one feature,
+  written together, share a setup block no older code shows.
+- **A check a public route needs is not copied to the signed-in one**: there only our own client calls, so read
+  the key directly and let a missing one fail (AGENTS.md, "Wrong input fails").
+- **Two questions may keep two methods, never two calculations.** Two reads asked by
+  different ids both call one private calculation. One method taking both ids would leave
+  a required argument unused.
 
 **The check, before saying a task is done.** List what the whole change adds,
 committed or not, new files included, and compare each function with its neighbours
