@@ -38,6 +38,13 @@ STORED_VALUES = {  # values JSON keeps exactly, so every handler returns them eq
     'empty_dict': {},
 }
 
+# a prefix with a character Redis's glob or memcached's URL encoding reads specially -> a key it must not reach
+SPECIAL_CHARACTER_PREFIXES = {
+    'widget_*_': 'widget_x_1',
+    'widget_[ab]_': 'widget_a_1',
+    'widget_\\_': 'widget__1',
+    'widget_\u00e9_': 'widget_e_1',
+}
 NOT_POSITIVE_EXPIRES = (timedelta(0), timedelta(microseconds=-1), timedelta(seconds=-5), timedelta(days=-31))
 
 
@@ -102,15 +109,35 @@ class TestCacheHandlerContract(unittest.TestCase):
                 self._assert_same_outcome(self.storing_handlers, case)
 
     def test_a_prefix_delete_removes_the_same_keys_on_every_handler(self):
-        keys = ('widget_list_1_1', 'widget_list_1_2', 'widget_list_10_1', 'widget_list_1', 'gadget_list_1_1')
+        keys = ('widget_list_1_', 'widget_list_1_1', 'widget_list_10_1', 'widget_list_1', 'widget_?_1', 'widget_a_1')
 
         def case(cache_handler):
             for key in keys:
                 cache_handler.set(key, key, TEN_MINUTES)
             cache_handler.delete_by_prefix('widget_list_1_')
+            cache_handler.delete_by_prefix('widget_?_')  # a glob character matches only itself
             return [cache_handler.get(key) for key in keys]
         outcome = self._assert_same_outcome(self.storing_handlers, case)
-        self.assertEqual(('returned', [None, None, 'widget_list_10_1', 'widget_list_1', 'gadget_list_1_1']), outcome)
+        self.assertEqual(('returned', [None, None, 'widget_list_10_1', 'widget_list_1', None, 'widget_a_1']), outcome)
+
+    def test_a_prefix_delete_matching_nothing_does_nothing_on_every_handler(self):
+        def case(cache_handler):
+            cache_handler.delete_by_prefix('widget_')  # an empty cache
+            cache_handler.set('acme', 'kept', None)
+            cache_handler.delete_by_prefix('widget_')  # only other keys
+            return cache_handler.get('acme')
+        self.assertEqual(('returned', 'kept'), self._assert_same_outcome(self.storing_handlers, case))
+
+    def test_a_prefix_with_special_characters_matches_only_itself_on_every_handler(self):
+        for prefix, kept_key in SPECIAL_CHARACTER_PREFIXES.items():
+            with self.subTest(prefix):
+                def case(cache_handler, prefix=prefix, kept_key=kept_key):
+                    cache_handler.set(prefix + '1', 'deleted', None)
+                    cache_handler.set(kept_key, 'kept', None)
+                    cache_handler.delete_by_prefix(prefix)
+                    return [cache_handler.get(prefix + '1'), cache_handler.get(kept_key)]
+                outcome = self._assert_same_outcome(self.storing_handlers, case)
+                self.assertEqual(('returned', [None, 'kept']), outcome)
 
     def test_an_expire_of_zero_or_less_raises_the_same_and_keeps_the_stored_value_on_every_handler(self):
         for expire in NOT_POSITIVE_EXPIRES:

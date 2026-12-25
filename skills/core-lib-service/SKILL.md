@@ -123,23 +123,26 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 
 - **Cache every read whose key bounds its result (operator rule, §6)**: a by-id
   `get`, a per-tenant or per-parent list, and a paged or filtered list too: its
-  keys share a prefix ending with a separator, the read key is built from it,
-  and every write clears the whole family:
+  keys share a prefix ending with a separator, the read key is built from it
+  and names it in `key_prefix`, and every write moves the whole family to a new
+  version, so the next read misses:
 
   ```python
   CACHE_KEY_WIDGET_LIST_PREFIX = 'foo_widget_list_{project_id}_'   # `_` after the id: 1 never matches 17
   CACHE_KEY_WIDGET_LIST = CACHE_KEY_WIDGET_LIST_PREFIX + '{start_row}_{page_size}'
 
-  @Cache(CACHE_KEY_WIDGET_LIST, handler_name=FOO_CORE_LIB_CACHE)
+  @Cache(CACHE_KEY_WIDGET_LIST, handler_name=FOO_CORE_LIB_CACHE,
+         key_prefix=CACHE_KEY_WIDGET_LIST_PREFIX, expire='1 day')
   @ResultToDict()
   def list(self, project_id: int, start_row: int, page_size: int): ...
 
-  @Cache(CACHE_KEY_WIDGET_LIST_PREFIX, handler_name=FOO_CORE_LIB_CACHE, invalidate=True, is_key_prefix=True)
+  @Cache(key_prefix=CACHE_KEY_WIDGET_LIST_PREFIX, handler_name=FOO_CORE_LIB_CACHE, invalidate=True)
   def update(self, project_id: int, widget_id: int, data: dict): ...
   ```
 
-  On memcached each prefix delete reads every key in the server (§12): cheap
-  on a small cache, costly on one holding millions of keys.
+  A read without `key_prefix` is never reached by the write, and a family read
+  always has an `expire` (why: `docs/pages/core_lib_doc/cache.md`, "Clearing a
+  family of keys").
 - **Every write the library makes clears every key it changes, for every tenant
   or parent it reaches** (a row listed under several tenants clears each one's
   list), through one invalidation method its writers share. Data changed by hand
@@ -171,8 +174,9 @@ Always pass `handler_name=FOO_CORE_LIB_CACHE` (from `constants.py`).
 - Methods that write a row directly through the DA carry
   `@Cache(SAME_KEY, invalidate=True)`. Orchestrators that write only via other
   service methods need no decorator.
-- `create` never evicts (misses aren't cached). Write-then-return-the-row must
-  evict first, then re-read through the cached getter.
+- `create` never evicts its by-id key (misses aren't cached), but clears the
+  lists and counts the new row joins. Write-then-return-the-row must evict
+  first, then re-read through the cached getter.
 
 ## Rules to enforce (from AGENTS.md)
 

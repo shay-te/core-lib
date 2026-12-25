@@ -10,6 +10,8 @@ ONE_MILLISECOND = timedelta(milliseconds=1)  # the smallest expire Redis keeps (
 
 # Characters a Redis MATCH pattern reads as glob syntax; a prefix escapes them to match them literally
 REDIS_GLOB_SPECIAL_CHARACTERS = '\\*?[]'
+# Keys SCAN walks per call; Redis's default of 10 makes a large keyspace cost thousands of round trips
+REDIS_SCAN_BATCH = 1000
 
 
 class CacheHandlerRedis(CacheHandler):
@@ -31,7 +33,7 @@ class CacheHandlerRedis(CacheHandler):
 
     def delete_by_prefix(self, prefix: str):
         # SCAN walks the keys in batches without blocking the server, as KEYS would
-        matched_keys = list(self.redis_client.scan_iter(match=_escape_glob(prefix) + '*'))
+        matched_keys = list(self.redis_client.scan_iter(match=_escape_glob(prefix) + '*', count=REDIS_SCAN_BATCH))
         if matched_keys:
             self.redis_client.delete(*matched_keys)
 

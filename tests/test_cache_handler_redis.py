@@ -16,9 +16,10 @@ from urllib.parse import urlparse, urlunparse
 
 import redis
 
-from core_lib.cache.cache_handler_redis import CacheHandlerRedis
+from core_lib.cache.cache_handler_redis import CacheHandlerRedis, REDIS_SCAN_BATCH
 
 REDIS_URL = os.environ.get('CORE_LIB_TEST_REDIS_URL')
+MORE_THAN_ONE_SCAN_BATCH = 2 * REDIS_SCAN_BATCH + 500  # so a prefix delete must page
 NO_EXPIRY_TTL = -1  # the TTL Redis reports for a key stored with no expiry
 ABSENT_KEY_TTL = -2  # the TTL Redis reports for a key that does not exist
 TEN_MINUTES = timedelta(minutes=10)
@@ -394,6 +395,7 @@ class TestCacheHandlerRedis(unittest.TestCase):
             'set': lambda: unreachable_cache_handler.set('widget', 'acme', None),
             'delete': lambda: unreachable_cache_handler.delete('widget'),
             'flush_all': unreachable_cache_handler.flush_all,
+            'delete_by_prefix': lambda: unreachable_cache_handler.delete_by_prefix('widget'),
         }
         for label, operation in operations.items():
             with self.subTest(label), self.assertRaises(redis.exceptions.ConnectionError):
@@ -402,3 +404,13 @@ class TestCacheHandlerRedis(unittest.TestCase):
     def test_a_url_with_an_unknown_scheme_is_refused_at_construction(self):
         with self.assertRaises(ValueError):
             CacheHandlerRedis('http://127.0.0.1:6379/0')
+
+    def test_a_prefix_delete_removes_a_family_larger_than_one_scan_batch(self):
+        for i in range(MORE_THAN_ONE_SCAN_BATCH):
+            self.cache_handler.set(f'widget_list_1_{i}', i, TEN_MINUTES)
+        self.cache_handler.set('widget_1', 'kept', TEN_MINUTES)
+
+        self.cache_handler.delete_by_prefix('widget_list_1_')
+
+        self.assertEqual([], list(self.redis_client.scan_iter(match='widget_list_1_*')))
+        self.assertEqual('kept', self.cache_handler.get('widget_1'))

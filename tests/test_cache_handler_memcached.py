@@ -20,6 +20,10 @@ from memcache import Client
 from core_lib.cache.cache_handler_memcached import CacheHandlerMemcached
 
 MEMCACHED_URL = os.environ.get('CORE_LIB_TEST_MEMCACHED_URL')
+MANY_KEYS_COUNT = 10_000
+DUMP_KEYS_COUNT = 300_000  # a key dump of about 27 MB
+# read once, such a dump takes about a second; searched again after every 4 KB read, it takes far longer
+DUMP_SECONDS_LIMIT = 5
 NOT_STORED_MESSAGE = 'memcached did not store a value of {} bytes'
 NO_EXPIRY_TTL = -1  # the TTL memcached reports for an item stored with no expiry
 TEN_MINUTES = timedelta(minutes=10)
@@ -413,3 +417,38 @@ class TestCacheHandlerMemcached(unittest.TestCase):
         self.assertIsNone(unreachable_cache_handler.get('widget'))
         self.assertIsNone(unreachable_cache_handler.delete('widget'))
         self.assertIsNone(unreachable_cache_handler.flush_all())
+        self.assertIsNone(unreachable_cache_handler.delete_by_prefix('widget'))  # a dead server is skipped
+
+    def test_a_prefix_delete_matches_a_key_the_dump_url_encodes_by_its_real_name(self):
+        # memcached URI-encodes keys in the dump: `%` and `!` (the empty-parameter marker) come back escaped
+        self.cache_handler.set('widget_100%_1', 'percent', None)
+        self.cache_handler.set('widget_list_!Eproject_idE!_1', 'empty', None)
+        self.cache_handler.set('widget_100_1', 'plain', None)
+
+        self.cache_handler.delete_by_prefix('widget_100%_')
+        self.cache_handler.delete_by_prefix('widget_list_!Eproject_idE!_')
+
+        self.assertIsNone(self.cache_handler.get('widget_100%_1'))
+        self.assertIsNone(self.cache_handler.get('widget_list_!Eproject_idE!_1'))
+        self.assertEqual('plain', self.cache_handler.get('widget_100_1'))
+
+    def test_a_prefix_delete_removes_a_large_family_and_keeps_the_rest(self):
+        for i in range(MANY_KEYS_COUNT):
+            self.cache_handler.set(f'widget_list_1_{i}', i, None)
+        self.cache_handler.set('widget_1', 'kept', None)
+
+        self.cache_handler.delete_by_prefix('widget_list_1_')
+
+        self.assertEqual([None] * MANY_KEYS_COUNT,
+                         [self.cache_handler.get(f'widget_list_1_{i}') for i in range(MANY_KEYS_COUNT)])
+        self.assertEqual('kept', self.cache_handler.get('widget_1'))
+
+    def test_a_prefix_delete_reads_a_large_key_dump_in_time_proportional_to_its_size(self):
+        self.assertEqual([], self.memcached_client.set_multi({f'widget_{i}': '1' for i in range(DUMP_KEYS_COUNT)}))
+
+        started = time.monotonic()
+        self.cache_handler.delete_by_prefix('acme_')  # matches nothing, so this is the dump alone
+        elapsed = time.monotonic() - started
+
+        self.assertLess(elapsed, DUMP_SECONDS_LIMIT)
+        self.assertEqual('1', self.memcached_client.get(f'widget_{DUMP_KEYS_COUNT - 1}'))

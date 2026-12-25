@@ -1,199 +1,304 @@
-"""@Cache(..., invalidate=True, is_key_prefix=True) removes every cached value whose key starts with the rendered
-key, after the call, only when the call succeeds, and inside a @Transaction() only once it commits."""
+"""A family of cached reads: each read names its family with `key_prefix`, and is stored after the family's version;
+a write with `key_prefix` and `invalidate=True` moves the family to a new version, so the very next read misses,
+and a thread deletes the previous version's keys. Only a successful call moves it, and inside a @Transaction() only
+once it commits.
+
+RAM always takes part. Redis and memcached join when `CORE_LIB_TEST_REDIS_URL` / `CORE_LIB_TEST_MEMCACHED_URL` name
+THROWAWAY servers (every case empties them)."""
 import itertools
+import socket
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+import redis
 
 from core_lib.cache.cache_decorator import Cache
-from core_lib.cache.cache_handler_ram import CacheHandlerRam
+from core_lib.cache.cache_handler import VERSION_KEY_SUFFIX, VERSION_LENGTH
+from core_lib.cache.cache_handler_memcached import CacheHandlerMemcached
+from core_lib.cache.cache_handler_redis import CacheHandlerRedis
 from core_lib.connection.transaction_decorator import Transaction
 from core_lib.core_lib import CoreLib
-from tests.test_data.test_utils import connect_to_mem_db
-from tests.test_data.transaction_widget import TransactionWidget
-from tests.test_data.transaction_widget_data_access import TransactionWidgetDataAccess
+from tests.test_data.test_utils import SERVER_CACHE_HANDLER_CLASS_URLS, join_cache_cleanups, new_cache_handlers
 
-KEY_PREFIX_TEST_CACHE = 'core_lib_test_key_prefix_cache'
-# The family's prefix ends with a separator, and every key of the family is built from it
+FAMILY_TEST_CACHE = 'core_lib_test_key_prefix_cache'
+CACHE_KEY_THING = 'acme_thing_{project_id}'  # one entry, outside the family
+# The family's prefix ends with a separator, and every key of the family starts with it
 CACHE_KEY_THING_LIST_PREFIX = 'acme_thing_list_{project_id}_'
 CACHE_KEY_THING_LIST = CACHE_KEY_THING_LIST_PREFIX + '{page}'
-CACHE_KEY_THING = 'acme_thing_{project_id}'
-CACHE_KEY_LABEL_PREFIX = 'acme_label_{name}_'
-CACHE_KEY_LABEL = CACHE_KEY_LABEL_PREFIX + '{page}'
-WIDGET_GROUP_ID = 5
-LONG_NAME = 'w' * 300
+CACHE_KEY_THING_SEARCH = CACHE_KEY_THING_LIST_PREFIX + 'search_{query}'
+CACHE_KEY_THING_SLOW = CACHE_KEY_THING_LIST_PREFIX + 'slowly'
+FAMILY_1 = 'acme_thing_list_1_'
+OTHER_PROJECT_ID = 17  # its family starts like project 1's, but for the `_` ending the prefix
+MAX_KEY_LENGTH = 250
+LONG_PROJECT_ID = 'w' * 300
+LONG_QUERY = 'q' * 300
+PAGES = range(1, 4)
+SLOW_READ_WAIT_SECONDS = 10
 
 _calls = itertools.count(1)
+_things = {}  # project id -> the value its lists show, as a database would hold it
+_slow_read_started = threading.Event()
+_slow_read_may_return = threading.Event()
 
 
-@Cache(CACHE_KEY_THING_LIST, handler_name=KEY_PREFIX_TEST_CACHE)
+@Cache(CACHE_KEY_THING_LIST, handler_name=FAMILY_TEST_CACHE, key_prefix=CACHE_KEY_THING_LIST_PREFIX)
 def list_things(project_id: int, page: int) -> dict:
-    return {'project_id': project_id, 'page': page, 'call': next(_calls)}
+    return {'value': _things.get(project_id), 'page': page, 'call': next(_calls)}
 
 
-@Cache(CACHE_KEY_THING, handler_name=KEY_PREFIX_TEST_CACHE)
-def get_thing(project_id: int) -> dict:
-    return {'project_id': project_id, 'call': next(_calls)}
+@Cache(CACHE_KEY_THING_SEARCH, handler_name=FAMILY_TEST_CACHE, key_prefix=CACHE_KEY_THING_LIST_PREFIX)
+def search_things(project_id: int, query: str) -> dict:
+    return {'value': _things.get(project_id), 'call': next(_calls)}
 
 
-@Cache(CACHE_KEY_LABEL, handler_name=KEY_PREFIX_TEST_CACHE)
-def list_labels(name: str, page: int) -> dict:
-    return {'name': name, 'page': page, 'call': next(_calls)}
+@Cache(CACHE_KEY_THING_SLOW, handler_name=FAMILY_TEST_CACHE, key_prefix=CACHE_KEY_THING_LIST_PREFIX)
+def read_things_slowly(project_id: int) -> dict:
+    value = _things.get(project_id)
+    _slow_read_started.set()
+    _slow_read_may_return.wait(SLOW_READ_WAIT_SECONDS)
+    return {'value': value, 'call': next(_calls)}
 
 
-@Cache(CACHE_KEY_THING_LIST_PREFIX, handler_name=KEY_PREFIX_TEST_CACHE, invalidate=True, is_key_prefix=True)
-def change_things(project_id: int) -> str:
+@Cache(key_prefix=CACHE_KEY_THING_LIST_PREFIX, handler_name=FAMILY_TEST_CACHE, invalidate=True)
+def change_things(project_id: int, value: str) -> str:
+    _things[project_id] = value
     return 'changed'
 
 
-@Cache(CACHE_KEY_THING_LIST_PREFIX, handler_name=KEY_PREFIX_TEST_CACHE, invalidate=True, is_key_prefix=True)
+@Cache(key_prefix=CACHE_KEY_THING_LIST_PREFIX, handler_name=FAMILY_TEST_CACHE, invalidate=True)
 def fail_to_change_things(project_id: int):
     raise RuntimeError('the change failed')
 
 
-@Cache(CACHE_KEY_THING_LIST, handler_name=KEY_PREFIX_TEST_CACHE, invalidate=True)
-def change_one_page(project_id: int, page: int):
-    pass
+@Cache(CACHE_KEY_THING, handler_name=FAMILY_TEST_CACHE)
+def get_thing(project_id: int) -> dict:
+    return {'value': _things.get(project_id), 'call': next(_calls)}
 
 
-@Cache(CACHE_KEY_LABEL_PREFIX, handler_name=KEY_PREFIX_TEST_CACHE, invalidate=True, is_key_prefix=True)
-def change_labels(name: str):
-    pass
+@Cache(CACHE_KEY_THING, handler_name=FAMILY_TEST_CACHE, invalidate=True)
+@Cache(key_prefix=CACHE_KEY_THING_LIST_PREFIX, handler_name=FAMILY_TEST_CACHE, invalidate=True)
+def change_thing_and_things(project_id: int, value: str) -> str:
+    _things[project_id] = value
+    return 'changed'
 
 
-def _cached(key: str):
-    return CoreLib.cache_registry.get(KEY_PREFIX_TEST_CACHE).get(key)
+def _unused_port() -> int:
+    with socket.socket() as unused_port_socket:
+        unused_port_socket.bind(('127.0.0.1', 0))
+        return unused_port_socket.getsockname()[1]
+
+
+def _use(cache_handler):
+    CoreLib.cache_registry.unregister(FAMILY_TEST_CACHE)
+    CoreLib.cache_registry.register(FAMILY_TEST_CACHE, cache_handler)
 
 
 class TestCacheKeyPrefix(unittest.TestCase):
 
     @classmethod
-    def setUpClass(cls):
-        CoreLib.cache_registry.register(KEY_PREFIX_TEST_CACHE, CacheHandlerRam())
-
-    @classmethod
     def tearDownClass(cls):
-        CoreLib.cache_registry.unregister(KEY_PREFIX_TEST_CACHE)
+        CoreLib.cache_registry.unregister(FAMILY_TEST_CACHE)
 
     def setUp(self):
-        CoreLib.cache_registry.get(KEY_PREFIX_TEST_CACHE).flush_all()
+        _things.clear()
+        self.cache_handlers = new_cache_handlers(self)
 
-    def test_every_page_of_the_family_is_removed_and_read_again(self):
-        first_pages = [list_things(1, page) for page in range(1, 4)]
+    def test_the_next_read_after_a_change_sees_it_on_every_page_without_waiting_for_the_cleanup(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                _things[1] = 'before'
+                for page in PAGES:
+                    self.assertEqual('before', list_things(1, page)['value'])
 
-        self.assertEqual('changed', change_things(1))
+                self.assertEqual('changed', change_things(1, 'after'))
 
-        for page in range(1, 4):
-            self.assertIsNone(_cached(f'acme_thing_list_1_{page}'))
-        second_pages = [list_things(1, page) for page in range(1, 4)]
-        for first_page, second_page in zip(first_pages, second_pages):
-            self.assertNotEqual(first_page['call'], second_page['call'])
+                for page in PAGES:  # no join: the cleanup may still be running
+                    self.assertEqual('after', list_things(1, page)['value'])
 
-    def test_a_project_whose_id_starts_with_the_same_digits_is_kept(self):
-        list_things(1, 1)
-        project_17_page = list_things(17, 1)
-        project_10_page = list_things(10, 3)
+    def test_a_failed_change_moves_nothing(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                page = list_things(1, 1)
+                version = cache_handler.get(FAMILY_1 + VERSION_KEY_SUFFIX)
 
-        change_things(1)
+                with self.assertRaises(RuntimeError):
+                    fail_to_change_things(1)
 
-        self.assertIsNone(_cached('acme_thing_list_1_1'))
-        self.assertEqual(project_17_page, _cached('acme_thing_list_17_1'))
-        self.assertEqual(project_10_page, _cached('acme_thing_list_10_3'))
+                self.assertEqual(version, cache_handler.get(FAMILY_1 + VERSION_KEY_SUFFIX))
+                self.assertEqual(page, list_things(1, 1))
 
-    def test_another_family_of_the_same_project_is_kept(self):
-        thing = get_thing(1)
-        list_things(1, 1)
+    def test_a_read_that_started_before_a_change_is_never_served_after_it(self):
+        # the read takes the data, the change commits and moves the family on, and only then does the read store
+        # what it took: with a delete instead of a version, that stale result would stay in the cache
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                _slow_read_started.clear()
+                _slow_read_may_return.clear()
+                _things[1] = 'before'
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    slow_read = executor.submit(read_things_slowly, 1)
+                    self.assertTrue(_slow_read_started.wait(SLOW_READ_WAIT_SECONDS))
 
-        change_things(1)
+                    change_things(1, 'after')
+                    _slow_read_may_return.set()
 
-        self.assertEqual(thing, _cached('acme_thing_1'))
-        self.assertIsNone(_cached('acme_thing_list_1_1'))
+                    self.assertEqual('before', slow_read.result()['value'])
+                self.assertEqual('after', read_things_slowly(1)['value'])
 
-    def test_an_exact_invalidation_still_removes_only_its_own_key(self):
-        list_things(1, 1)
-        second_page = list_things(1, 2)
+    def test_inside_a_transaction_the_family_moves_only_after_the_commit(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                list_things(1, 1)
+                version = cache_handler.get(FAMILY_1 + VERSION_KEY_SUFFIX)
+                versions_inside = []
 
-        change_one_page(1, 1)
+                @Transaction()
+                def change():
+                    change_things(1, 'after')
+                    versions_inside.append(cache_handler.get(FAMILY_1 + VERSION_KEY_SUFFIX))
 
-        self.assertIsNone(_cached('acme_thing_list_1_1'))
-        self.assertEqual(second_page, _cached('acme_thing_list_1_2'))
+                change()
 
-    def test_a_failed_change_removes_nothing(self):
-        page = list_things(1, 1)
+                self.assertEqual([version], versions_inside)
+                self.assertEqual('after', list_things(1, 1)['value'])
 
-        with self.assertRaises(RuntimeError):
-            fail_to_change_things(1)
+    def test_a_rolled_back_transaction_moves_nothing(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                page = list_things(1, 1)
 
-        self.assertEqual(page, _cached('acme_thing_list_1_1'))
+                @Transaction()
+                def change_then_fail():
+                    change_things(1, 'after')
+                    raise RuntimeError('roll back')
 
-    def test_an_empty_parameter_clears_the_family_rendered_with_the_empty_marker(self):
-        empty_project_page = list_things(0, 1)
-        project_1_page = list_things(1, 1)
-        self.assertEqual(empty_project_page, _cached('acme_thing_list_!Eproject_idE!_1'))
+                with self.assertRaises(RuntimeError):
+                    change_then_fail()
 
-        change_things(0)
+                self.assertEqual(page, list_things(1, 1))
 
-        self.assertIsNone(_cached('acme_thing_list_!Eproject_idE!_1'))
-        self.assertEqual(project_1_page, _cached('acme_thing_list_1_1'))
+    def test_a_key_cut_at_its_maximum_length_keeps_its_version(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                found = search_things(1, LONG_QUERY)
+                cut_key = (cache_handler.family_prefix(FAMILY_1) + 'search_' + LONG_QUERY)[:MAX_KEY_LENGTH]
+                self.assertEqual(found, cache_handler.get(cut_key))
 
-    def test_spaces_in_a_parameter_are_replaced_in_the_prefix_as_in_the_keys(self):
-        list_labels('red widget', 1)
-        other_label_page = list_labels('red', 1)
+                change_things(1, 'after')
 
-        change_labels('red widget')
+                self.assertEqual('after', search_things(1, LONG_QUERY)['value'])
 
-        self.assertIsNone(_cached('acme_label_red_widget_1'))
-        self.assertEqual(other_label_page, _cached('acme_label_red_1'))
+    def test_a_family_longer_than_its_room_is_cut_before_its_version_and_still_moves(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                # the family is cut to leave room for the version, so the page is cut away and pages share one entry
+                first_page = list_things(LONG_PROJECT_ID, 1)
+                self.assertEqual(first_page, list_things(LONG_PROJECT_ID, 2))
+                family = f'acme_thing_list_{LONG_PROJECT_ID}_'[: MAX_KEY_LENGTH - VERSION_LENGTH]
+                self.assertEqual(first_page, cache_handler.get(cache_handler.family_prefix(family)))
 
-    def test_a_key_cut_at_its_maximum_length_is_still_removed_by_its_prefix(self):
-        list_labels(LONG_NAME, 1)
-        cut_key = ('acme_label_' + LONG_NAME)[:250]
-        self.assertIsNotNone(_cached(cut_key))
+                change_things(LONG_PROJECT_ID, 'after')
 
-        change_labels(LONG_NAME)
+                self.assertEqual('after', list_things(LONG_PROJECT_ID, 1)['value'])
 
-        self.assertIsNone(_cached(cut_key))
+    def test_a_lost_version_makes_the_family_miss_and_never_serves_its_old_entries(self):
+        # memcached may evict the version like any item
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                _things[1] = 'before'
+                first_page = list_things(1, 1)
+                cache_handler.delete(FAMILY_1 + VERSION_KEY_SUFFIX)
+                _things[1] = 'after'
 
-    def test_a_prefix_without_invalidate_is_refused_when_decorating(self):
+                second_page = list_things(1, 1)
+
+                self.assertNotEqual(first_page['call'], second_page['call'])
+                self.assertEqual('after', second_page['value'])
+                self.assertEqual(second_page, list_things(1, 1))
+
+    def test_another_handler_on_the_same_server_shares_every_family(self):
+        # a second handler is what another process, or the app after a restart, builds
+        if not SERVER_CACHE_HANDLER_CLASS_URLS:
+            self.skipTest('needs CORE_LIB_TEST_REDIS_URL or CORE_LIB_TEST_MEMCACHED_URL')
+        for handler_class, url in SERVER_CACHE_HANDLER_CLASS_URLS:
+            with self.subTest(handler_class.__name__):
+                first_handler = handler_class(url)
+                _use(first_handler)
+                page = list_things(1, 1)
+
+                _use(handler_class(url))
+                self.assertEqual(page, list_things(1, 1))
+                change_things(1, 'after')
+
+                _use(first_handler)
+                self.assertEqual('after', list_things(1, 1)['value'])
+
+    def test_a_change_to_one_project_leaves_another_projects_family_cached(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                _things[1] = 'before'
+                _things[OTHER_PROJECT_ID] = 'before'
+                list_things(1, 1)
+                other_page = list_things(OTHER_PROJECT_ID, 1)
+
+                change_things(1, 'after')
+                join_cache_cleanups()  # the cleanup of project 1's previous version has run
+                _things[OTHER_PROJECT_ID] = 'after'  # changed outside the family: a cached page keeps showing 'before'
+
+                self.assertEqual(other_page, list_things(OTHER_PROJECT_ID, 1))
+                self.assertEqual('after', list_things(1, 1)['value'])
+
+    def test_with_the_server_down_a_family_read_raises_before_its_call_and_a_write_after_it(self):
+        # nothing listens on the port; both handlers connect lazily, so no server is needed
+        unreachable = {
+            'redis': (CacheHandlerRedis('redis://127.0.0.1:{}/0'.format(_unused_port())),
+                      redis.exceptions.ConnectionError),
+            'memcached': (CacheHandlerMemcached('127.0.0.1:{}'.format(_unused_port())), RuntimeError),
+        }
+        for name, (cache_handler, error) in unreachable.items():
+            with self.subTest(name):
+                _use(cache_handler)
+                call_before = next(_calls)
+                with self.assertRaises(error):
+                    list_things(1, 1)
+                self.assertEqual(call_before + 1, next(_calls))  # the read never called its function
+
+                with self.assertRaises(error):
+                    change_things(1, 'after')
+                self.assertEqual('after', _things[1])  # the write did run its function first
+
+    def test_two_stacked_writes_clear_a_single_entry_and_its_family(self):
+        for cache_handler in self.cache_handlers:
+            with self.subTest(type(cache_handler).__name__):
+                _use(cache_handler)
+                _things[1] = 'before'
+                thing = get_thing(1)
+                self.assertEqual(thing, get_thing(1))
+                self.assertEqual('before', list_things(1, 1)['value'])
+
+                self.assertEqual('changed', change_thing_and_things(1, 'after'))
+
+                self.assertEqual('after', get_thing(1)['value'])
+                self.assertEqual('after', list_things(1, 1)['value'])
+
+    def test_a_read_whose_key_does_not_start_with_its_prefix_is_refused_when_decorating(self):
+        # the version goes after the prefix, so a read whose key does not start with it would build a wrong key
+        for name, key in {'no key': None, 'a key not starting with its prefix': 'acme_thing_{page}'}.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                Cache(key, handler_name=FAMILY_TEST_CACHE, key_prefix=CACHE_KEY_THING_LIST_PREFIX)
+
+    def test_a_write_with_a_family_and_a_key_is_refused_when_decorating(self):
+        # the write moves the family and would ignore the key, so the entry the key names would keep its old value
         with self.assertRaises(ValueError):
-            Cache(CACHE_KEY_THING_LIST_PREFIX, handler_name=KEY_PREFIX_TEST_CACHE, is_key_prefix=True)
-
-    def test_inside_a_transaction_the_family_is_removed_only_after_the_commit(self):
-        transaction_widget_data_access = self._widget_data_access()
-        page = list_things(1, 1)
-        cached_inside = []
-
-        @Transaction()
-        def write_then_change():
-            transaction_widget_data_access.create(_widget('acme'))
-            change_things(1)
-            cached_inside.append(_cached('acme_thing_list_1_1'))
-
-        write_then_change()
-
-        self.assertEqual([page], cached_inside)
-        self.assertIsNone(_cached('acme_thing_list_1_1'))
-        self.assertEqual(1, transaction_widget_data_access.count_all())
-
-    def test_a_rolled_back_transaction_removes_nothing(self):
-        transaction_widget_data_access = self._widget_data_access()
-        page = list_things(1, 1)
-
-        @Transaction()
-        def write_change_then_fail():
-            transaction_widget_data_access.create(_widget('acme'))
-            change_things(1)
-            raise RuntimeError('roll back')
-
-        with self.assertRaises(RuntimeError):
-            write_change_then_fail()
-
-        self.assertEqual(page, _cached('acme_thing_list_1_1'))
-        self.assertEqual(0, transaction_widget_data_access.count_all())
-
-    def _widget_data_access(self) -> TransactionWidgetDataAccess:
-        factory = connect_to_mem_db()
-        self.addCleanup(factory.engine.dispose)
-        return TransactionWidgetDataAccess(factory)
-
-
-def _widget(name: str) -> dict:
-    return {TransactionWidget.group_id.key: WIDGET_GROUP_ID, TransactionWidget.name.key: name}
+            Cache(CACHE_KEY_THING_LIST, handler_name=FAMILY_TEST_CACHE, key_prefix=CACHE_KEY_THING_LIST_PREFIX,
+                  invalidate=True)
