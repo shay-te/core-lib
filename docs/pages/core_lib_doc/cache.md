@@ -39,7 +39,7 @@ def set_foo(self, foo_id, foo_value):
 <br>
 <br>
 
-*core_lib.cache.cache_decorator.Cache* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/cache/cache_decorator.py#L34){:target="_blank"}
+*core_lib.cache.cache_decorator.Cache* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/cache/cache_decorator.py#L36){:target="_blank"}
 
 ```python
 class Cache(object):
@@ -52,6 +52,7 @@ class Cache(object):
         invalidate: bool = False,
         handler_name: str = None,
         cache_empty_result: bool = True,
+        key_prefix: str = None,
     ):
 ```
 
@@ -71,6 +72,8 @@ class Cache(object):
 - **`handler_name`** *`(str)`*: Default `None`, The key of `CacheHandler` that registered into the `CoreLib.cache_registry`.
 
 - **`cache_empty_result`** *`(bool)`*: Default `True`, when `True`, will cache empty values as `{}`, `[]`, `""` and `0`.
+
+- **`key_prefix`** *`(str)`*: Default `None`, the family of keys starting with it (see [Clearing a family of keys](#clearing-a-family-of-keys)). On a read, the family's version is put after it, so `key` must start with it: a read whose `key` is missing or does not raises `ValueError` when decorating. With `invalidate=True`, the whole family moves to a new version, so every read of it misses; a `key` given there raises `ValueError` when decorating, since the write would not clear it (to clear a key and a family, stack two `@Cache(..., invalidate=True)`). An empty `key_prefix` is the same as none.
 
 **Warning: two different calls can share one cached value.** The key is the only thing that tells cached results apart, and `@Cache` shapes it before any handler sees it:
 
@@ -105,13 +108,79 @@ So code that runs on one handler can be refused by another: a key with a space w
 
 What a hit returns differs the same way: Redis and memcached keep JSON, so a hit is a fresh copy, a dict's int keys come back as strings, a tuple inside the value comes back as a list, and a value holding something JSON cannot encode (a `set`, a `datetime` inside it) raises `TypeError` on the store. The RAM handler returns the object itself, as given.
 
+### Clearing a family of keys
+
+A list read once per page or filter is stored under many keys. Give the keys one prefix that ends with a separator,
+build the read key from it and name the prefix in `key_prefix`, and move the whole family on every write with
+`key_prefix` and `invalidate=True`:
+
+```python
+CACHE_KEY_FOO_LIST_PREFIX = 'foo_list_{project_id}_'   # the `_` after the id: project 1 never matches 17
+CACHE_KEY_FOO_LIST = CACHE_KEY_FOO_LIST_PREFIX + '{start_row}_{page_size}'
+
+@Cache(key=CACHE_KEY_FOO_LIST, key_prefix=CACHE_KEY_FOO_LIST_PREFIX, expire='1 day')
+def list_foo(project_id, start_row, page_size):
+    ...
+
+# Every page of the project's list misses from the next read on
+@Cache(key_prefix=CACHE_KEY_FOO_LIST_PREFIX, invalidate=True)
+def update_foo(project_id, foo_id, foo_value):
+    ...
+```
+
+The family has a version, a random token of 10 hex characters the handler stores under `<prefix>_VERSION` with no
+expiry. A read puts it after the prefix (`foo_list_1_<version>20_20`), and a write stores a new one, so the next read
+of every page misses at once, in one `get` and one `set`, however many keys the family has. A read takes the version
+before it runs, so a read that started before a write stores its result under the old version, which no read uses
+again. A thread then deletes the previous version's keys with `delete_by_prefix`. Inside a `@Transaction()` the
+version moves only after the commit, and a family read neither reads nor fills the cache.
+
+What to know:
+
+- **Every read of a family names it with `key_prefix`.** A read without it is stored under a key the write never reaches.
+- **Give family reads an `expire`.** The cleanup thread does not survive the app stopping, a result stored by a read
+  that ran across a write is never deleted, a version lost from the cache (memcached may evict it) leaves its keys
+  behind, and so does a version two writes at the same moment replace at once (both clean the one before it). Nothing
+  ever reads those keys again: Redis and memcached drop them at their `expire`, but RAM drops an expired value only
+  when its key is read again, so on RAM they stay until the process ends.
+- **A cleanup that fails is not raised to anyone:** it runs on its own thread, named
+  `cache family cleanup <prefix>`, and Python prints its traceback. Reads are correct either way; only memory is held
+  longer, as above.
+- **Each family read costs one more `get`**, for the version.
+- **One entry of a family cannot be cleared alone.** Its stored key carries the version, so a plain
+  `@Cache(<the read's key>, invalidate=True)` deletes nothing: clear the family with `key_prefix`.
+- **Every write starts one cleanup**, and each walks the backend's keys (memcached answers `BUSY` to a listing asked
+  while another runs, and that cleanup fails as above). A job that writes many rows of one family does it in one method
+  that names the `key_prefix`, not one call per row.
+- **With memcached unreachable, a family's version cannot be stored, so `RuntimeError` is raised:** on a read before
+  the function runs, on a write after it has run (after the commit, in a `@Transaction()`). The family keeps its old
+  version, so if memcached comes back with its data, reads can return the old results until their `expire`. A plain
+  `invalidate` has the same risk but raises nothing, as memcached's `delete` does not (table above).
+- The prefix is rendered like any key (parameters filled in, spaces replaced with `_`). The key without its version is
+  cut to `max_key_length` less the version's 10 characters (240 by default), so the version always fits and is never
+  cut. As with any key, two keys alike up to the cut share one entry.
+- A process forked while a cleanup runs does not carry the thread; the parent finishes it.
+
+How each `CacheHandler` deletes the previous version's keys:
+
+- `CacheHandlerRam`: walks its own keys.
+- `CacheHandlerRedis`: `SCAN MATCH <prefix>*`, with the glob characters `*?[]\` of the prefix escaped, so they match only
+  themselves. It never runs `KEYS`, which blocks the server.
+- `CacheHandlerMemcached`: memcached cannot match keys, so it lists every key with `lru_crawler metadump hash`
+  (the server must run the LRU crawler and accept the `hash` argument; an older one answers an error, which is raised)
+  and deletes the matching ones. **Every cleanup reads every key in the server**, so its cost grows with the whole
+  memcached, not with the family. The crawler serves one request at a time: a cleanup arriving while another runs is
+  answered `BUSY` and fails, and that version's keys wait for their `expire`.
+- `CacheHandlerNoCache`: keeps nothing, so every read runs the function.
 
 
 ### CacheHandler
 
-*core_lib.cache.cache_handler.CacheHandler* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/cache/cache_handler.py#L5){:target="_blank"}
+*core_lib.cache.cache_handler.CacheHandler* [[source]](https://github.com/shay-te/core-lib/blob/master/core_lib/cache/cache_handler.py#L15){:target="_blank"}
 
-`CacheHandler` is an empty base abstract class with `get`, `set`, `delete`, and `flush_all` operations. You can implement it to support any caching service  
+`CacheHandler` is a base abstract class with `get`, `set`, `delete`, `delete_by_prefix`, and `flush_all` operations;
+its `family_prefix` and `bump` work through those, so a handler implements nothing for them (see
+[Clearing a family of keys](#clearing-a-family-of-keys)). You can implement it to support any caching service  
 
 By default, `Core-Lib` provides four built-in `CacheHandler` implementations, all behaving as above. A handler of your own should too: raise for what its backend cannot keep exactly (`core_lib/cache/cache_helpers.py` has the checks the handlers share).
 
