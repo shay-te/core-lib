@@ -28,6 +28,9 @@ class ClientBase(object):
     def _post(self, path: str, *args, **kwargs) -> Response:
         return self.session.post(self.__build_url(path), *args, **self.process_kwargs(**kwargs))
 
+    def _patch(self, path: str, *args, **kwargs) -> Response:
+        return self.session.patch(self.__build_url(path), *args, **self.process_kwargs(**kwargs))
+
     def _delete(self, path: str, *args, **kwargs) -> Response:
         return self.session.delete(self.__build_url(path), *args, **self.process_kwargs(**kwargs))
 

@@ -45,6 +45,20 @@ libs this one imports AND the projects that import it: logic found on both
 sides moves into the imported lib (domain-free logic into `core_lib`), and
 both sides import it. Never a copy on each side.
 
+**Search for a constant before you declare it, in every repo of the task
+(operator, strict).** Grep what it holds, not only the name you picked: a copy
+hides under another name.
+
+```bash
+grep -rnE "KIND\.value: Target\.MEMBER" <task folder> --include=*.py    # a dict's content
+grep -rnE "Status\.(PAID|REFUNDED)" <task folder> --include=*.py       # a list's members
+grep -rn "'start_row'" <task folder> --include=*.py --include=*.js      # a key's value
+```
+
+Same content and meaning: import it. Part of yours: build on it (`BASE + (...)`).
+Only a list that is chosen for another reason is its own constant, and its comment
+says what decides its members.
+
 **A member of a family supports what its siblings support (operator).** A new or
 lagging one, and one that wraps another, takes the same option under the same name
 and default and passes it through. Read how the siblings do it first, and reuse
@@ -74,6 +88,45 @@ lookup (a stored definition's name or display label): the words differ by
 language, and a stored label can outlive the setting that chose it (AGENTS
 "Only what is needed").
 
+## No repeated logic, in any file (operator, strict)
+
+The same logic never stands twice: not in a service, a DataAccess, an API client,
+a route, a screen, a store, a hook, a stylesheet or a test. A copy hides most
+easily right next to its original.
+
+| Looks like | Becomes |
+|---|---|
+| `on_reschedule_x` pasted from `on_cancel_x`, other data saved | one private helper that takes the data |
+| `_update_event` beside `_delete_event`, another call inside | one helper that takes the call (`change_event: Callable`) |
+| two calls checking the same arguments and building the same URL | one helper that checks and answers the path |
+| `_assert_own_x` beside `_assert_own_y` | one `_assert_own` that takes the getter |
+| a third `try` / `except` mapping the same error | one context manager that takes the message |
+| two screens handling the same refused save | one helper that takes what each does next |
+| two new methods opening with the same reads (`list_x_choices`, `change_x`) | one private helper answering what both read |
+| a test's second copy of a thread or setup block | the suite's helper, widened to take the actions |
+
+- **The older code moves onto the shared function in the same change.** Never leave
+  the original as it was with a shared version beside it.
+- **A lock, a check or a return value copied along with a pattern goes** unless this
+  flow uses it: first see what already guards the write.
+- **Compare the new functions with each other too, their opening lines included**: two methods of one feature,
+  written together, share a setup block no older code shows.
+- **A check a public route needs is not copied to the signed-in one**: there only our own client calls, so read
+  the key directly and let a missing one fail (AGENTS.md, "Wrong input fails").
+- **Two questions may keep two methods, never two calculations.** Two reads asked by
+  different ids both call one private calculation. One method taking both ids would leave
+  a required argument unused.
+
+**The check, before saying a task is done.** List what the whole change adds,
+committed or not, new files included, and compare each function with its neighbours
+in the file and with the one it was modelled on. The services alone are not enough:
+the API client, the screens and the tests hide copies too.
+
+```bash
+git diff $(git merge-base origin/master HEAD) | grep -E "^\+.*(def |class |const .* = )"
+git ls-files --others --exclude-standard     # new files the diff does not show: read them too
+```
+
 ## Inventory — what `core_lib` already provides
 
 **Decorators (reach for these before any try/except or manual conversion)**
@@ -88,7 +141,7 @@ language, and a stored label can outlive the setting that chose it (AGENTS
 | run several DataAccess calls as one commit | `@Transaction()` — `core_lib.connection.transaction_decorator` | innermost decorator; never pass a session |
 | fire a host event | `@Observe(event_key=..., observer_name=...)` — `core_lib.observer.observer_decorator` | |
 | turn a bare `assert` into a status code | `with StatusCodeAssert(code, msg):` — `core_lib.error_handling.status_code_assert` | context manager |
-| call an HTTP API | subclass `ClientBase` — `core_lib.client.client_base` | `_get/_post/_put/_delete(path, **requests_kwargs)` on one `base_url`; `set_timeout` / `set_headers` / `set_auth`; the `session` is the test boundary — see `core-lib-client` |
+| call an HTTP API | subclass `ClientBase` — `core_lib.client.client_base` | `_get/_post/_put/_patch/_delete(path, **requests_kwargs)` on one `base_url`; `set_timeout` / `set_headers` / `set_auth`; the `session` is the test boundary — see `core-lib-client` |
 
 **Functions**
 
@@ -96,7 +149,8 @@ language, and a stored label can outlive the setting that chose it (AGENTS
 |---|---|
 | `core_lib.helpers.datetime_utils` | `today/tomorrow/yesterday`, `day_begin/day_end`, `hour_begin/hour_end`, `week_begin/week_end`, `month_begin/month_end`, `year_begin/year_end`, every weekday (`monday`…`sunday`), `midnight`, `age(born)`, `timestamp_to_ms`, `reset_datetime` |
 | `core_lib.helpers.parse_utils` | `parse_bool`, `parse_date`, `parse_range`, `parse_comma_separated_list`†, `normalize`, `similarity`, `clean_list`, `float_to_str`, `find_key_by_value`, `fetch_closest_option` |
-| `core_lib.helpers.validation` | `is_bool`, `is_int`, `is_float`, `is_email`, `is_url`, `is_int_enum`, `parse_comma_separated_list`, `parse_int_list` |
+| `core_lib.helpers.validation` | `is_bool`, `is_int`, `is_float`, `is_email`, `is_url`, `is_int_enum`, `parse_comma_separated_list`, `parse_int_list`, `is_positive_int` (never a bool or a string), `is_blank` (`None` or whitespace text) |
+| `core_lib.helpers.credential_cipher` | `CredentialCipher(encryption_key)`: `encrypt(dict)` / `decrypt(token, ttl_seconds=None)`, Fernet over JSON, for a secret kept in a column or a short-lived token. Fernet validates the key itself; its `InvalidToken` needs no wrapper class |
 | `core_lib.helpers.string` | `snake_to_camel`, `camel_to_snake`, `any_to_pascal` |
 | `core_lib.data_transform.helpers` | `get_dict_attr(obj, 'a.b.c', default)`, `set_dict_attr`, `enum_to_dict` |
 | `core_lib.helpers.func_utils` | `build_function_key`, `get_func_parameters_as_dict`, `get_func_parameter_index_by_name` |
@@ -120,7 +174,7 @@ A helper that checks a stored value normalises it first (trim, lower-case) and p
 Verified by inventory, so you can stop looking:
 
 - **No decoder.** `result_to_dict` is encode-only — there is no `dict_to_entity`.
-- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller that expects an absent row catches the 404 inline, where it is expected, so the code shows which status it suppresses; never a `find_*` / `row_or_none` helper that hides it. Catch **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
+- **No get-or-none, and don't write one (operator).** `@NotFoundErrorHandler()` goes the OTHER way (`None` → raise 404). A caller lets that 404 fail up to `@HandleException()` (operator, "Let it fail" in `AGENTS.md`): never a catch to return `None`, never a `find_*` / `row_or_none` helper. Only a find-or-create, where the absence starts a write, catches it inline, and **only** 404 — a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found":
   ```python
   try:
       user = user_service.get_by_email(email)
@@ -130,9 +184,39 @@ Verified by inventory, so you can stop looking:
           raise
       user = user_service.create(email)
   ```
-- **No argument-guard helper.** `core_lib.helpers.validation` is `is_*`/`parse_*` only; `StatusCodeAssert` maps `AssertionError`, it does not check arguments. A lib-local `require(**kwargs)` raising `ValueError` is right (§6 convention).
-- **No encryption helper.** A thin wrapper over `cryptography.fernet.Fernet` (encrypt/decrypt a JSON dict, `ttl=` on decrypt for short-lived tokens) is right — a few lines. Fernet validates the key itself, and its `InvalidToken` needs no wrapper class.
+- **No argument-guard helper.** `core_lib.helpers.validation` answers True or False and never raises; `StatusCodeAssert` maps `AssertionError`, it does not check arguments. The guard that raises `ValueError` is the lib's own, over `is_positive_int` / `is_blank` (`argument_helper.py`, §6).
 - **No transient-default mixin**, and do not write one — a column `default=` fires at INSERT by design (§4).
+
+## Writing a decorator: the function does the job, the decorator only calls it
+
+Write the plain function first, then a decorator that calls it, the way core-lib's own are built:
+`@ResultToDict()` → `result_to_dict(value)`, `@HandleException()` → `handle_exception(func, *args)`,
+`@RequireLogin()` → `require_login(policies, view, *view_args)`. A unit test then calls the function with plain
+inputs, and any caller (a job, a script, code that already holds the value) uses it without the decorator.
+
+`@Cache(...)` is the older shape. Its parts work without it: `build_function_key(...)` for the key, and the handler
+from `CoreLib.cache_registry.get(handler_name)` for `get` / `set` / `delete`. But its get-or-compute branch sits in
+the wrapper, so do not copy that part.
+
+The decorator passes the decorated call's arguments to the function **as they came**, plus its own options. Any
+branch, check, binding or reshaping left in the wrapper is logic a direct call never gets:
+
+```python
+# WRONG: the decorator takes the request out and the function puts it back, so one branch is written twice
+def __wrapper(*args, **kwargs):
+    if server_type == DJANGO:
+        request, args = args[0], args[1:]
+    elif server_type == FASTAPI:
+        request = kwargs.pop('request')
+    return require_login(request, self.policies, func, *args, **kwargs)
+
+# RIGHT: the function finds the request in the arguments it was given
+def __wrapper(*args, **kwargs):
+    return require_login(self.policies, func, *args, **kwargs)
+```
+
+**The check:** the wrapper body is one call to the function. An `if`, a check, a `with`, or an argument taken apart
+moves into the function.
 
 ## Adding a helper to core-lib itself
 
@@ -193,3 +277,4 @@ file, right after the imports (AGENTS "Constants live at the top of the file").
 4. If it genuinely does not — write it in `helpers.py` at the library root,
    record in the docstring that you checked and what was missing, and add its
    line to the lib's Helper map (AGENTS "Every lib keeps a helper map").
+5. Before saying the task is done, run the check of "No repeated logic" above on the whole change.

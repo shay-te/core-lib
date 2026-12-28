@@ -380,7 +380,7 @@ also needs a migration), load all that apply. For a brand-new library, load
 | add a migration / alter / create / drop a table, column, index, or constraint | [`skills/core-lib-migration/SKILL.md`](skills/core-lib-migration/SKILL.md) |
 | add / fix / restructure tests or raise coverage | [`skills/core-lib-tests/SKILL.md`](skills/core-lib-tests/SKILL.md) |
 | create / bootstrap a whole new core-lib from scratch | [`skills/core-lib-new/SKILL.md`](skills/core-lib-new/SKILL.md) |
-| write ANY helper / utility / converter / guard / parser, or a `helpers.py` — **check what `core_lib` already ships first** | [`skills/core-lib-reuse/SKILL.md`](skills/core-lib-reuse/SKILL.md) |
+| write ANY helper / utility / decorator / converter / guard / parser, or a `helpers.py` — **check what `core_lib` already ships first** | [`skills/core-lib-reuse/SKILL.md`](skills/core-lib-reuse/SKILL.md) |
 | add / change / raise / catch any exception, error class, error code, or validation-failure type; pick an HTTP status | [`skills/core-lib-error-handling/SKILL.md`](skills/core-lib-error-handling/SKILL.md) |
 
 **Adding a skill? This table is not the only place it must appear.** Add the row here AND in `core_lib_generator/template_core_lib/AGENTS.md`, which carries a convenience copy that every generated lib ships — a skill missing from that copy is one a generated lib is never told to load. (`core-lib-new` is the one deliberate omission: a generated lib already exists.)
@@ -612,6 +612,11 @@ The operator's basic rule, for every library and every host.
 - **Never a new utility beside one that exists.** Before writing code, find where the system already does the job and
   call that path: a new route that uploads a file is one call to the service that already uploads it, with no
   validator, pattern or upload helper of its own.
+- **No repeated logic, in any file (operator, strict).** The same logic never stands twice, in no layer of a library or
+  a host: service, DataAccess, API client, route, screen, store, hook, stylesheet, test. Two functions that differ only
+  in a value or in the call they make become one that takes that difference, and the older code moves onto it in the
+  same change. Before saying a task is done, list every function the whole change adds and compare each with its
+  neighbours and with the one it was modelled on (how: `skills/core-lib-reuse/SKILL.md`, "No repeated logic").
 - **One route serves one record or many: a list, and one record is a list of one (operator).** A call that can act on
   several records takes their ids as a list (`user_ids`), and the service runs the per-record rule for each. Never a
   second, bulk route or method beside the single one.
@@ -621,6 +626,18 @@ The operator's basic rule, for every library and every host.
   the database's error) and the host's existing error handling answers it (`@HandleException`). Add no pre-check,
   translation or message for it. A rule that protects the data (a lock, an ownership check, a validity rule the
   library owns, above) still raises on purpose.
+- **Let it fail (operator).** A status a called function raises (a getter's 404) is never caught to return `None` or
+  a default, and never pre-checked to avoid it (`if not rows: return None` before a call that already raises): it goes
+  up to the host's `@HandleException()`, so every route carries that decorator. The one catch left is a find-or-create,
+  where the absence starts a write: it catches only 404, inline (skills `core-lib-reuse`).
+- **A route calls one service method (operator).** An answer built from several services is one Service method that
+  calls the owning services and returns `asdict` of one dataclass (§4.1); the route only reads the session and calls
+  it. The admin backend's Journey tab: `AdminUserJourneyService.get_for_user` returns `UserJourney` (items plus the
+  funnel position).
+- **A check goes where access is actually missing (operator).** A Service never repeats a check (a plan, a role) that
+  the routes serving the same data lack: it protects nothing. A route that sends another module's data, which its own
+  gate doesn't cover, checks that module in the Service with the existing cached check (the admin backend's
+  `has_license`).
 - **Build only on what the other side really serves (operator).** Before code calls another service's or library's
   route, method or event, read the code that serves it and send exactly its path, names and values. Never write a call
   for one that may exist later, never add a step the other side already takes itself, and remove what a merged change
@@ -644,6 +661,12 @@ The operator's basic rule, for every library and every host.
 wrapper, constant, data-access method or service, search `core_lib` (its helpers, decorators, connections) and, in a
 `*-core-lib`, the libs it imports. Use what does the job even when it is a near fit: adapt the call site, never a
 variant. New code only for what nothing existing does, the smallest change, and the summary names what was searched.
+
+**A constant is searched like a helper, by what it holds and in every repo (operator, strict).** Before declaring a
+constant, enum, key, map or list of enum members, grep every repo of the task for its value and its members together,
+not only for the name you would give it: the existing one usually has another name. Found: import it, or build on it
+(`BASE_KINDS + (...)`). Found in a repo this one can't import: it moves to the lowest lib both import. The summary
+names what was searched and what was reused. How to grep: `skills/core-lib-reuse/SKILL.md`.
 
 **No overbuilding (operator, strict).** Build only what the task asks: no rule tables, enums, status markers, retries, background workers, config or parameters for cases the task does not name, and no flexibility "for later". The smallest code that does the job; when in doubt, leave it out.
 
@@ -673,7 +696,7 @@ next reader does not re-check.
 **Full inventory: [`skills/core-lib-reuse/SKILL.md`](skills/core-lib-reuse/SKILL.md)** — every decorator and helper module `core_lib` ships, what it does NOT ship, and the traps in adopting `result_to_dict`. Load it before writing any helper. The three that bite most often:
 
 - **A decorator usually already does it.** Before hand-writing a try/except or a conversion loop, check `@ResultToDict()`, `@NotFoundErrorHandler()`, `@DuplicateErrorHandler()`, `@Cache`, `@Observe`, `StatusCodeAssert`. A dict-building loop over `__table__.columns` IS `result_to_dict` with every conversion removed.
-- **`@NotFoundErrorHandler()` is not a get-or-none.** It goes the other way — falsy result → raise 404 — and it is already on the CRUD bases' `get`. A caller that expects an absent row catches that 404 itself, inline where it is expected, and must catch **only** 404: a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found". Never hide it in a get-or-none / `find_*` wrapper or a `row_or_none` helper (operator): the reader must see which status code is suppressed, in the code itself.
+- **`@NotFoundErrorHandler()` is not a get-or-none.** It goes the other way — falsy result → raise 404 — and it is already on the CRUD bases' `get`. A caller lets that 404 fail (operator, "Let it fail" above): never a catch to return `None`, never a get-or-none / `find_*` wrapper or `row_or_none` helper. Only a find-or-create, where the absence starts a write, catches it inline, and **only** 404: a bare `except StatusCodeException:` also swallows a 409, turning a real answer into "not found".
 - **`result_to_dict` only converts values INSIDE a structure.** `result_to_dict(a_datetime)` returns the datetime unchanged. Convert a hand-built dict by decorating the METHOD with `@ResultToDict()`, not by calling the function per field. (Then mind the str-enum key trap — §skills.)
 
 ### Every lib keeps a helper map in its own `AGENTS.md`
@@ -706,6 +729,25 @@ place. The library that owns the entity returns what its callers need, and the r
   ```
 - **Many rows nobody has fetched** (a list or report query): the DataAccess query selects the columns the list shows.
 - One column of a cached row, for a check, is the section above: `service.get(id)[Entity.column.key]`.
+
+## Every decorator is a thin wrapper over a plain function that does the job
+
+Write the function first, then a decorator that calls it. That is how core-lib's own decorators are built:
+
+| Decorator | Calls |
+|---|---|
+| `@ResultToDict()` | `result_to_dict(value)` |
+| `@HandleException()` | `handle_exception(func, *args)` |
+| `@RequireLogin()` | `require_login(policies, view, *view_args)` |
+| `@Cache(...)` | `build_function_key(...)` for the key, and the handler from `CoreLib.cache_registry.get(handler_name)` for `get` / `set` / `delete`. Both work without the decorator, but its get-or-compute branch still sits in the wrapper, so do not copy that part |
+
+Two reasons:
+- **Unit tests call the function directly**, with plain inputs. They don't need to decorate a throwaway function to reach the logic.
+- **Any caller can use the function independently**: on a value it already holds, from a job or a script, or wherever a decorator does not fit.
+
+The decorator only passes the decorated call's arguments to the function, as they came. `@RequireLogin` hands `require_login` the view's arguments unchanged, and the function finds the request in them. A decorator that takes an argument apart for the function to put back holds the same branch twice, and a direct call cannot reach the decorator's copy. Likewise, a check the function already runs is not repeated in the decorator.
+
+Any other logic left in the decorator is logic a direct call silently misses. While binding the request for error middlewares lived in `@RequireLogin`, a direct `require_login(...)` call reported `request=None` to every middleware.
 
 ## The entity IS the type. Do not mirror it in a second class.
 
@@ -894,7 +936,7 @@ operation belongs to a Service.
 ```python
 # WRONG — three kinds of logic that do not belong in this layer
 def create(self, assessment_id: int, data: dict = None):
-    require(assessment_id=assessment_id)                      # argument guard
+    raise_if_not_positive_int('assessment_id', assessment_id)  # argument guard
     payload = dict(data or {})
     payload[Thing.assessment_id.key] = assessment_id
     if not (payload.get('form_page_field_id') or payload.get('custom_field_id')):
@@ -907,7 +949,7 @@ Each of the three moves somewhere that already exists:
 
 | what it is | where it belongs |
 |---|---|
-| `require(x=x)` — an argument guard | the **Service** method that owns the operation |
+| `raise_if_not_positive_int('x', x)` — an argument guard | the **Service** method that owns the operation |
 | a domain rule (`must name one of A or B`) | **`validate()`**, at publish time |
 | "must be an int / max length / a rule no column type carries" | the DataAccess's **`RuleValidator`** |
 | "may not be null / must be present" | the **column** — `nullable=False` |
@@ -1052,6 +1094,7 @@ Nothing to the right of an arrow is ever imported/called by anything to its left
 - **A subclass keeps its base class's method names** (operator): every `ConnectionFactory` keeps `get()`, and a change never replaces it with a renamed method across the factories. A method added beside it names what it does: `SqlAlchemyConnectionFactory.create_connection()` always builds a new connection, while `get()` may return the open transaction's.
 - **A method doesn't repeat what its class handles** (operator): `WidgetService.get` / `create` / `update` / `delete` (a host's `AdminApiTaskService.all` / `get` / ... too), never `get_widget` / `create_widget`, since the call site already reads `self.widget.get(...)`. A method names a noun only when it isn't the class's own (`set_status`, `get_summary`); a free function imported by name keeps its noun, since no class shows where it is called.
 - **A function returns one type** (operator): never `self` on one branch and a URL on another. "Are these the same?" is Python's `__eq__` / `__hash__`, which `TransactionalConnectionFactory` builds from one `identity()` string.
+- **A function's or variable's name says what it does (operator, workspace-wide).** A reader learns the logic from the names: a list of each chat turn's last assistant message is `turn_last_assistant_message_indexes` (from `_find_turn_last_assistant_message_indexes`), never a vague `entity_message_indexes`. When the code changes what a function does, rename it in the same change.
 - The DataAccess instance is private: `self._thing_da` on the CoreLib (or a local variable in `__init__` if nothing else needs it — the older libs do that) and `self._thing_da` on the service that owns it. It is NEVER a public attribute.
 - Cache key templates (current convention): `'<lib>_<entity>_{param}'`, e.g. `'foo_thing_{project_id}_{thing_id}'`, defined as module-level constants next to the service: `CACHE_KEY_DOCUMENT = '...'`. **(divergence: the older libs keys predate this scheme and live as class attributes — `CACHE_WORKFLOW_GET_{workflow_id}`, `custom_field_{id}`. New libs use the current convention’s shape.)**
 - Index name constants on the entity: `INDEX_WORKSPACE_ID = 'ix_thing_workspace_id'` — `ix_<table>_<column>` for indexes (composite: `ix_<table>_<col1>_<col2>` or a meaningful pair name), `uq_<table>_<meaning>` for unique indexes (the current convention’s `INDEX_DOCUMENT_USER = 'uq_document_collaborator_doc_user'`). **(divergence: the older libs's older indexes use free-form literal names like `index_workflow_project_id` — old style, do not copy.)**
@@ -1558,7 +1601,7 @@ Rules:
 - **A public method that takes a row id also takes the tenant key** (`cancel(appointment_id, project_id)`) and treats another tenant's row as absent — a primary key is not authority to read or write. The tell is a public method whose only argument is an id.
 - **Tuning values are module constants, not config** (`CONNECT_STATE_TTL_SECONDS = 600`) until a host asks to change one. Config holds what differs per deployment: credentials, endpoints, host wording (required, no default — see "this library is AGNOSTIC").
 - **The value most callers pass is the parameter's default; a caller passes it only when it differs** (operator): a call repeating the usual value is duplication. Host-specific values keep no default ("this library is AGNOSTIC").
-- Missing required args raise `ValueError` at the top of the method. Argument guards that several services share live together in ONE `<topic>_helper.py` (`argument_helper.py`: `require_id`, `to_naive_utc`, …) — never one function per file, never a bare `helper.py`. Mutations return the affected rowcount so a caller can detect a no-op (missing row / cross-tenant) without an extra read. Getters return `None` for absent (swallowing the DA's 404); "payload builder" methods that must exist raise `StatusCodeException(HTTPStatus.NOT_FOUND, ...)` themselves.
+- Missing required args raise `ValueError` at the top of the method. **core-lib only answers True or False (`is_positive_int`, `is_blank` in `core_lib.helpers.validation`); each lib raises on its own (operator).** Argument guards that several services share live together in ONE `<topic>_helper.py` (`argument_helper.py`: `raise_if_not_positive_int`, `to_naive_utc`, …) — never one function per file, never a bare `helper.py`. Mutations return the affected rowcount so a caller can detect a no-op (missing row / cross-tenant) without an extra read. Getters return `None` for absent (swallowing the DA's 404); "payload builder" methods that must exist raise `StatusCodeException(HTTPStatus.NOT_FOUND, ...)` themselves.
 - **Let the database refuse what it can: no Service pre-check repeats a constraint.** A create whose duplicate is an error does not look the row up first: the unique index raises and `@DuplicateErrorHandler()` on the Service's `create` answers 409, while the read adds a query and a race window for nothing (`if existing: update else: create` is for an upsert only). Likewise a by-id write does not `get` the row first to raise 404: it is the DataAccess `update` under `@Cache(..., invalidate=True)`, as in the template above. The same holds for an external API that refuses a duplicate (an identity provider answering 409 for an existing account): call the create, catch only that one status as the answer, and let every other error propagate. A setting the external system already holds (an identity provider's link lifespan) is set there, not sent from code (operator).
 - **A request writing one row per item (a list of ids) checks every item first, and one failing check refuses the whole request; a row the database refuses alone (409 duplicate, 423 locked) is caught per item and reported, and the rest are still written.** Catch only those statuses, let every other error out, and answer a dataclass naming what was written and what was refused. No `@Transaction()` around such a loop: a caught `IntegrityError` leaves the transaction failed, and every item after it would be lost.
 - **A delete that records the row it removes (a history row, an event, a log item) reads it through the cached `get` BEFORE the delete**, under `@Cache(..., invalidate=True)`: a soft-deleted row no longer reads, and `get` 404s an absent id before anything is written.
@@ -1722,7 +1765,7 @@ Event payloads are the `@ResultToDict`-style dicts (a listener gets `thing[Thing
 
 **Contract that bites:** `Observer.notify` catches, logs, and then RE-RAISES a listener's exception. `@Observe` fires AFTER the wrapped function body ran — so a host listener that throws makes the service method raise even though the DB write already committed. Listeners must be defensive (swallow their own errors) unless they intend to fail the service call.
 
-**A decorator the lib ships for HOSTS to put on their own functions validates everything at decoration time**, so a mistake fails at import, not on the first production call: every parameter name it is told to read (checked against `inspect.signature(func)`), and any identifier it derives — `f'{func.__module__}.{func.__qualname__}'` contains `<locals>` / `<lambda>` for a nested function, so validate it or require it explicitly. Every option after the first positional one is keyword-only (`*,`).
+**A decorator the lib ships for HOSTS to put on their own functions gets its validation from the function it wraps**, never from a copy in the decorator ("Every decorator is a thin wrapper over a plain function"), so a direct call is checked the same way. A mistake fails on the view's first call, which the host's own test of that view catches. It validates every parameter name it is told to read (checked against `inspect.signature(func)`), and any identifier it derives — `f'{func.__module__}.{func.__qualname__}'` contains `<locals>` / `<lambda>` for a nested function, so validate it or require it explicitly. Every option after the first positional one is keyword-only (`*,`).
 
 ## 9. Jobs (scheduled background work)
 
@@ -1794,7 +1837,7 @@ lib calls is a subclass of `core_lib.client.client_base.ClientBase` in `<lib>/cl
 - **Several providers behind one API** share an abstract `XClient(ClientBase, ABC)` declaring the
   method names; services depend on it, and the composition root keeps a `{ProviderEnum: client}`
   map that a row's provider column picks from.
-- **Requests go through the base verbs** (`self._get/_post/_put/_delete(path, ...)`) — never raw
+- **Requests go through the base verbs** (`self._get/_post/_put/_patch/_delete(path, ...)`) — never raw
   `requests` or a second session; `set_timeout` in `__init__` always (the base has none).
 - **Values come in as constructor params** read by the composition root, validated first with a
   plain `ValueError` (a missing argument — naming the key, never the value). Network errors become the lib's provider
@@ -2141,12 +2184,14 @@ def sync_create_start_core_lib() -> FooCoreLib:
 30. A constant declared between functions, or beside the one function that reads it, instead of at the top of its file ("Constants live at the top of the file").
 31. A Service that touches a session at all (operator): opens one (`with … as session`), takes or passes one; a `session` parameter on a DataAccess; a `transaction()` / `*_in_transaction` / `get_for_update(session, …)` method. Use `@Transaction()` on the Service method, and only DataAccess calls inside it (§6).
 32. A class that stores, finds or reaches into instances of itself: a class-level dict of its own instances, a static "current one" lookup, a method reading another instance's `_private` fields. Split it into a dataclass (data), a `Registry` (store) and a logic class ("One class, one meaning").
+33. The same logic in two places, a test included: a method pasted from its neighbour with another value or call ("Only what is needed", "No repeated logic").
 
 ## 17. Final checklist before handing the lib over
 
 - [ ] Package imports clean with NO optional SDKs installed (`python -c "import foo_core_lib"`).
 - [ ] `foo_core_lib/__init__.py` holds only `__version__`: `grep -nE "import|__all__" foo_core_lib/__init__.py` prints nothing.
 - [ ] `FooCoreLib(compose)` constructs twice in one process without registry explosions (guards work).
+- [ ] No repeated logic: every function the change adds was compared with its neighbours (`skills/core-lib-reuse`, "No repeated logic").
 - [ ] All public attributes are singular service names; every service subclasses `Service`; no DA reachable publicly.
 - [ ] `config/__init__.py` + `hydra_plugins/.../__init__.py` exist; `pkg://foo_core_lib.config` composes from a scratch dir.
 - [ ] Every config key code reads exists in `foo_core_lib.yaml`; env-sourced booleans/ints wrapped in `oc.decode`; DB block at `core_lib.data.sqlalchemy`, copied unchanged from §3.1; `version_table: foo_alembic_version` present.
@@ -2240,6 +2285,28 @@ suffix, hash, or partial. Route every redaction through **one** function so a
 new call site can't reintroduce a leak. A debug flow that genuinely needs more
 is a **separate** function with the trade-off stated in its docstring — never a
 loosening of the shared one.
+
+## A6. Declare a variable before the branches that assign it
+
+When `if` / `elif` branches assign a name that is read after them, declare it
+first, on its own line, with the value it keeps when no branch applies:
+
+```python
+cookies = {}
+if WebHelpersUtils.get_server_type() == WebHelpersUtils.ServerType.DJANGO:
+    cookies = request.COOKIES
+elif WebHelpersUtils.get_server_type() in (WebHelpersUtils.ServerType.FLASK, WebHelpersUtils.ServerType.FASTAPI):
+    cookies = request.cookies
+token = cookies.get(self.cookie_name)
+```
+
+Python does not need the declaration; the reader does. It shows, before the
+branches, that the name exists and what kind of value it holds, so the line
+that reads it afterwards holds no surprise. Do not delete it to save a line.
+
+End such a chain with `elif`, not with an `else` that assigns the name too.
+A declaration that every path overwrites is never used, and SonarCloud reports
+it as an unused assignment.
 
 ---
 

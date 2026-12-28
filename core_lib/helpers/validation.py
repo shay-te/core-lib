@@ -36,6 +36,15 @@ def is_int(val) -> bool:
         return False
 
 
+def is_positive_int(value) -> bool:
+    # `is_int` alone also takes '1' and 1.5.
+    return isinstance(value, int) and is_int(value) and value > 0
+
+
+def is_blank(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
 #
 # complex
 #

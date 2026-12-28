@@ -1,11 +1,13 @@
 import unittest
 
 from core_lib.helpers.validation import (
+    is_blank,
     is_bool,
     is_email,
     is_float,
     is_int,
     is_int_enum,
+    is_positive_int,
     is_url,
     parse_comma_separated_list,
     parse_int_list,
@@ -264,6 +266,30 @@ class TestIsIntEnum(unittest.TestCase):
         self.assertFalse(is_int_enum(None, MyEnum))
         self.assertFalse(is_int_enum(1, "not_an_enum"))
         self.assertFalse(is_int_enum(1, None))
+
+
+class TestIsPositiveInt(unittest.TestCase):
+    def test_accepts_a_positive_int(self):
+        for value in (1, 2 ** 40):
+            with self.subTest(value=value):
+                self.assertTrue(is_positive_int(value))
+
+    def test_rejects_anything_else(self):
+        for value in (None, 0, -1, True, False, 1.0, 1.5, "1", ""):
+            with self.subTest(value=value):
+                self.assertFalse(is_positive_int(value))
+
+
+class TestIsBlank(unittest.TestCase):
+    def test_blank_is_none_or_whitespace_text(self):
+        for value in (None, "", "   ", "\n"):
+            with self.subTest(value=value):
+                self.assertTrue(is_blank(value))
+
+    def test_a_text_or_another_type_is_not_blank(self):
+        for value in ("Love", " a ", 0, False):
+            with self.subTest(value=value):
+                self.assertFalse(is_blank(value))
 
 
 class TestParseCommaSeparatedList(unittest.TestCase):

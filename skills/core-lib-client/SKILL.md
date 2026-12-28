@@ -11,7 +11,7 @@ description: MANDATORY — load this skill BEFORE you add or change a client for
 
 `core_lib.client.client_base.ClientBase` is core-lib's HTTP client: it holds one
 `base_url`, a `requests.Session`, and optional default headers / timeout / auth, and
-exposes the verbs `_get` / `_post` / `_put` / `_delete(path, **kwargs)` (the path is
+exposes the verbs `_get` / `_post` / `_put` / `_patch` / `_delete(path, **kwargs)` (the path is
 joined to `base_url`; the kwargs go to `requests`). Every client a lib uses to talk HTTP
 is a `ClientBase` subclass in `<lib>/client/`.
 

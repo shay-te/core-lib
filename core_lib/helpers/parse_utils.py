@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from difflib import SequenceMatcher
 
+from core_lib.helpers.validation import is_blank
+
 
 # -----------------------------------
 # Basic Normalizations & Parsing
@@ -116,7 +118,7 @@ _formats = [
 def parse_date(value: Union[str, datetime, int, float]) -> Optional[datetime]:
     if isinstance(value, datetime): return value
     if isinstance(value, (int, float)): return None
-    if not isinstance(value, str) or not value.strip(): return None
+    if not isinstance(value, str) or is_blank(value): return None
 
     value = value.strip().lower()
 
