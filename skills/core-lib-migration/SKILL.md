@@ -86,6 +86,9 @@ def downgrade():
 - **Reference the entity, not literals** — `Thing.__tablename__`,
   `Thing.id.key`, and the entity's `INDEX_*` class constants. The
   index name then exists in exactly one place (entity + migration agree).
+- **A name the entity no longer has is written directly where it is used**
+  (operator): `op.rename_table('user_comment', Comment.__tablename__)`. No
+  `PREVIOUS_TABLE = 'user_comment'` constants at the top of the migration.
 - **Every index and constraint name is at most 63 characters** — Postgres
   refuses a longer one (`IdentifierError`), while SQLite takes it, so a SQLite
   test misses it: also compile each table and index with
