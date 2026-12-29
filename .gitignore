@@ -41,6 +41,3 @@ htmlcov/
 *.eggs
 build/
 dist/
-
-# WEBSITE
-/website/yarn.lock
