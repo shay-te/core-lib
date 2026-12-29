@@ -103,6 +103,7 @@ easily right next to its original.
 | a third `try` / `except` mapping the same error | one context manager that takes the message |
 | two screens handling the same refused save | one helper that takes what each does next |
 | two new methods opening with the same reads (`list_x_choices`, `change_x`) | one private helper answering what both read |
+| the same lookup dict built in two methods (`{TYPE: ADMIN_TO_USER, ORGANIZATION_ID: id}`) | one private helper both call (`_get_user_conversation_ids(organization_id)`) |
 | a test's second copy of a thread or setup block | the suite's helper, widened to take the actions |
 
 - **The older code moves onto the shared function in the same change.** Never leave
@@ -119,7 +120,7 @@ easily right next to its original.
 
 **The check, before saying a task is done.** List what the whole change adds,
 committed or not, new files included, and compare each function with its neighbours
-in the file and with the one it was modelled on. The services alone are not enough:
+in the file and with the one it was modelled on, and check every parameter it adds has a caller that sends it. The services alone are not enough:
 the API client, the screens and the tests hide copies too.
 
 ```bash
