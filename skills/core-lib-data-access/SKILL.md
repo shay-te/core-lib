@@ -236,6 +236,9 @@ That is the whole class — no `create`, no guards, domain queries only.
   composed in (`session.query(Member.id, *MEMBER_SUMMARY_FIELDS)`). Never a query for part of ONE row a cached
   getter already returns: that is a Service method over the getter ("Part of a row" and "A set of an entity's fields
   that several readers use is declared once" in `AGENTS.md`).
+- **A query for ids only returns a plain list of ids** (operator): the DataAccess
+  ends with `return [row.id for row in result]`, typed `-> list`, and the Service
+  returns it as it is, never looping over rows itself (§5).
 - **Cross-entity guards** live in module-level helpers inside the DA file (§5).
 - **A paged list is two methods over one private query builder:** `page(...,
   start_row, page_size)` (`offset` + `limit`) and `count(...)` (`order_by(None)
