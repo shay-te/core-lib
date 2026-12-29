@@ -4,8 +4,7 @@ python-dateutil
 PyJWT
 argh
 pytimeparse
-# 2.7's Calendar() returns a context object, not the flag cache_decorator.py reads
-parsedatetime==2.6
+parsedatetime>=2.6
 omegaconf
 neo4j
 redis

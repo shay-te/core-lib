@@ -11,13 +11,14 @@ from core_lib.helpers.func_utils import build_function_key
 
 
 logger = logging.getLogger(__name__)
-parse_datetime_calendar = parsedatetime.Calendar()
+# the context style is the same on parsedatetime 2.6 and later; 2.7 made it the default
+parse_datetime_calendar = parsedatetime.Calendar(version=parsedatetime.VERSION_CONTEXT_STYLE)
 
 
 def parse(d_time: str) -> datetime:
-    result_datetime, result = parse_datetime_calendar.parseDT(d_time)
-    if result == 0:
-        raise ValueError('Unable to parse time expression `{}`'.format(d_time))
+    result_datetime, result_context = parse_datetime_calendar.parseDT(d_time)
+    if not result_context.hasDateOrTime:
+        raise ValueError(f'Unable to parse time expression `{d_time}`')
     result_utc_datetime = datetime.fromtimestamp(result_datetime.timestamp(), tz=timezone.utc).replace(tzinfo=None)
     return result_utc_datetime
 
