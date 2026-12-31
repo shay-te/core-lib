@@ -103,7 +103,9 @@ compiles to `IS NULL` and returns an empty list — never another tenant's rows.
 The Service already guarded; a second check here is a copy of a decision made
 one layer up, and two copies can disagree.
 
-See "A DataAccess holds NO business logic" in `AGENTS.md`.
+**A query never changes the data it reads (operator):** no joining, formatting or converting in
+SQL; the caller gives the value in its stored shape. See "A DataAccess holds NO business logic" in
+`AGENTS.md`.
 
 ## ⛔ Never commit, never flush. `grep -n "\.commit()\|\.flush()"` must return nothing.
 

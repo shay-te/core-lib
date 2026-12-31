@@ -968,6 +968,14 @@ parent compiles to `IS NULL` and returns an empty list — never another
 tenant's rows. The Service that called it has already guarded; a second check
 in the DataAccess is a copy of a decision made one layer up.
 
+**A query reads and compares data as it is stored (operator).** It never joins, formats
+or converts a value for its caller: `'+' || country_code || number = :phone` in SQL is
+business logic, and hides the column from an index. The caller first brings its value into
+the stored shape (an incoming `+12125438753` becomes `{country_code, number}`) and the query
+compares that. A library answers the stored value, found by its row's id where there is one
+(a `custom_field_id`). The parent's service joins it only when it needs to (to send), and
+the UI joins it to show it.
+
 **The check:** `grep -n "raise ValueError\|require(" data_layers/data_access/`
 should return nothing but comments. A domain rule that is ALSO enforced in
 `validate()` is not defence in depth — it is a second copy that can disagree.

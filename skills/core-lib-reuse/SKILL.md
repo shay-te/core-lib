@@ -104,6 +104,7 @@ easily right next to its original.
 | two screens handling the same refused save | one helper that takes what each does next |
 | two new methods opening with the same reads (`list_x_choices`, `change_x`) | one private helper answering what both read |
 | the same lookup dict built in two methods (`{TYPE: ADMIN_TO_USER, ORGANIZATION_ID: id}`) | one private helper both call (`_get_user_conversation_ids(organization_id)`) |
+| a `find_x` holding the first half of an existing get-or-create `get_x_id` | a parameter on the existing one (`is_create=False`) |
 | a test's second copy of a thread or setup block | the suite's helper, widened to take the actions |
 
 - **The older code moves onto the shared function in the same change.** Never leave
