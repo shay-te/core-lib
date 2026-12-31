@@ -1663,6 +1663,25 @@ When a create takes what the caller knows (two users) and decides where the row 
 
 A new caller of a flow that already exists (another screen sending a message into the conversation the Service finds by its subject, or creates when there is none) calls the same public Service method, its find-or-create included. Never a second copy of the flow, and never a host splitting it into "find the row, then write to it": two paths drift, and only one keeps the checks. When the new caller differs only in who receives it (an SMS to a matchmaker's contact phone, not the user's own phone), extract the shared step (the provider send) into a public method of the Service that has it, and let both callers use it; the new caller's Service resolves the recipient itself, never trusting one from the client.
 
+### 6.6 A route calls one general function; a special kind is its own internal function (operator)
+
+A read or write that serves every kind of a record has one public function with a general name, the only one the route
+calls. What only one kind needs (a date's form, an assessment) is a private function named after that kind, which the
+general one calls when the record is of it. Never a second route or public function per kind, never the kind in the
+general function's name, never its steps written inline there. Reference: the admin backend's
+`AdminFormService.get_filled_form`, which calls `_add_date_partner_form` for a date's form, as
+`get_form_fields_by_unique_id` calls `_add_assessment_progress`.
+
+```python
+def get_filled_form(self, unique_id: str) -> dict:
+    form = self.get_form_by_unique_id(unique_id, is_include_deleted=True)
+    form_submission = self.get_form_submission_by_unique_id(unique_id)
+    meta_data = form_submission[FormSubmission.meta_data.key] or {}
+    if meta_data.get(FormSubmission.MetaDataFields.DATE_ITEM_ID.value):
+        self._add_date_partner_form(form, form_submission)
+    return form
+```
+
 ## 7. Composition root (`foo_core_lib.py`)
 
 ```python
