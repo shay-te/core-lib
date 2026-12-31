@@ -1,6 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, date, timezone
 from dateutil.utils import today as dateutils_today
+from freezegun import freeze_time
 
 from core_lib.helpers.datetime_utils import (
     year_begin,
@@ -147,12 +148,18 @@ class TestDBRuleValidator(unittest.TestCase):
         self.assertEqual(midnight().hour, 0)
 
     def test_age(self):
-        dat = date(2020, 5, 1)
-        self.assertEqual(age(dat), int((date.today() - dat).days / 365))
-        dat = date(2000, 1, 1)
-        self.assertEqual(age(dat), int((date.today() - dat).days / 365))
-        dat = date(1990, 1, 30)
-        self.assertEqual(age(dat), int((date.today() - dat).days / 365))
+        born = date(2000, 1, 1)
+        with freeze_time('2026-12-31'):
+            self.assertEqual(age(born), 26)
+        with freeze_time('2027-01-01'):
+            self.assertEqual(age(born), 27)
+
+    def test_age_born_on_leap_day(self):
+        born = date(2000, 2, 29)
+        with freeze_time('2027-02-28'):
+            self.assertEqual(age(born), 26)
+        with freeze_time('2027-03-01'):
+            self.assertEqual(age(born), 27)
 
     def test_timestamp_to_ms(self):
         self.assertEqual(timestamp_to_ms(datetime.utcnow().timestamp()), int(datetime.utcnow().timestamp() * 1000))
