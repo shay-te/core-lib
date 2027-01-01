@@ -1716,14 +1716,21 @@ class FooCoreLib(CoreLib):
 
 Follow the older libs exactly (three pieces + wiring):
 
-1. `observer/foo_listener.py` — the ABC a HOST implements. Mandatory events are `@abstractmethod`; optional ones get empty default bodies:
+1. `observer/foo_listener.py` — the ABC a HOST implements. **Every event is an `@abstractmethod` (operator)**, so a handler that misses or misspells one fails at once; a handler with nothing to do for an event writes `pass`:
 
 ```python
 class FooListener(ABC):
     @abstractmethod
-    def on_thing_due(self, thing_id: int, project_id: int, ...): ...
-    def on_thing_created(self, thing: dict): ...
-    def on_thing_updated(self, thing: dict): ...
+    def on_thing_due(self, thing_id: int, project_id: int):
+        pass
+
+    @abstractmethod
+    def on_thing_created(self, thing: dict):
+        pass
+
+    @abstractmethod
+    def on_thing_updated(self, thing: dict):
+        pass
 ```
 
 2. `observer/foo_observer_listener.py` — the adapter with the event-key constants:
