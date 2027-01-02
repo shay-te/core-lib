@@ -88,6 +88,12 @@ lookup (a stored definition's name or display label): the words differ by
 language, and a stored label can outlive the setting that chose it (AGENTS
 "Only what is needed").
 
+**Before any change, trace the data to its source; fix it there (operator,
+strict).** Find where the data is produced and saved (the caller's input, an AI
+instruction, the write) and name it in the plan. The server sends data ready to
+show: a frontend function that parses, splits or repairs it is wrong, so change
+what the server sends.
+
 ## No repeated logic, in any file (operator, strict)
 
 The same logic never stands twice: not in a service, a DataAccess, an API client,
